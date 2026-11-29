@@ -29,7 +29,7 @@ export default function App() {
       if (data.type === "cityhospital-language") return; // intentionally ignored (see decision above)
       if (data.type !== "cityhospital-session" || !data.token || !data.patientId) return;
       setCityHospitalAuth({ token: data.token, patientId: String(data.patientId), apiUrl: data.apiUrl });
-      setEmbeddedSession({ patientId: String(data.patientId), patientName: data.patientName || "" });
+      setEmbeddedSession({ patientId: String(data.patientId), patientName: data.patientName || "", title: typeof data.title === "string" ? data.title.slice(0, 80) : "", subtitle: typeof data.subtitle === "string" ? data.subtitle.slice(0, 160) : "" });
     };
     window.addEventListener("message", receive);
     window.parent.postMessage({ type: "medical-assistant-ready" }, parentOrigin);
@@ -50,7 +50,7 @@ export default function App() {
   // Inside the portal only the two cards are drawn: no sidebar, header, footer or "Response details" panel.
   if (embeddedMode) {
     if (!embeddedSession) return <div className="grid min-h-screen place-items-center font-portal text-sm text-ink-muted">{t("connecting")}</div>;
-    return <EmbeddedChat key={embeddedSession.patientId} patientId={embeddedSession.patientId} t={t} modelStatus={modelStatus} />;
+    return <EmbeddedChat key={embeddedSession.patientId} patientId={embeddedSession.patientId} t={t} modelStatus={modelStatus} title={embeddedSession.title || t("assistantName")} subtitle={embeddedSession.subtitle || t("assistantSubtitle")} />;
   }
 
   // Standalone page: unchanged layout.

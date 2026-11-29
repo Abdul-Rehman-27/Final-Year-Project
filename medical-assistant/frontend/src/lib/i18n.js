@@ -13,6 +13,7 @@ const DICTIONARY = {
     checking: "Checking…",
     disclaimer: "Answers are information only, not a diagnosis.",
     placeholder: "Type in English, Urdu or Roman Urdu…",
+    assistantSubtitle: "Ask about symptoms, doctors and bookings",
     send: "Send",
     stop: "Stop",
     emptyTitle: "How can I help today?",
