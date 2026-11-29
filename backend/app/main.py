@@ -22,6 +22,7 @@ from app.db.migrations.v008_doctor_availability import upgrade as migrate_doctor
 from app.db.migrations.v009_followups import upgrade as migrate_followups
 from app.db.migrations.v010_chat_reply_to import upgrade as migrate_chat_reply_to
 from app.db.migrations.v011_chat_deleted_at import upgrade as migrate_chat_deleted_at
+from app.db.migrations.v012_allergies import upgrade as migrate_allergies
 from app.models.user import User
 from app.core.security import decode_access_token
 from app.services.admin_health import monitor_services
@@ -43,6 +44,7 @@ async def lifespan(app: FastAPI):
     migrate_followups(engine)
     migrate_chat_reply_to(engine)
     migrate_chat_deleted_at(engine)
+    migrate_allergies(engine)
     health_task = asyncio.create_task(monitor_services())
     yield
     health_task.cancel()

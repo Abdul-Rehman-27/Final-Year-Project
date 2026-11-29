@@ -10,7 +10,7 @@ import json
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 
 from app.core import settings
 
@@ -37,6 +37,15 @@ def as_json(value, default):
         except ValueError:
             return default
     return value
+
+
+def as_day(value) -> date | None:
+    """A DATE column comes back as a date (Postgres) or text (SQLite)."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    return value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
 
 
 def as_utc(value) -> datetime | None:
@@ -219,3 +228,120 @@ class HospitalConnector:
             out.append({"id": row["id"], "doctor_id": row["doctor_id"], "doctor_name": row["doctor_name"], "date": local.date().isoformat(),
                         "time": local.strftime("%H:%M"), "token_no": row.get("token_no") or "", "booking_no": row.get("booking_no") or "", "room": row.get("room_label") or ""})
         return sorted(out, key=lambda item: (item["date"], item["time"]))
+
+    # ---- phase 5: the patient's own records. Every query is filtered by the patient id the SERVER passes in; the model never supplies it.
+    # File bytes are never selected: only whether an image exists (`has_image`).
+    LAB_COLUMNS = ("r.id, r.report_no, r.test_name, r.kind, r.performed_at, r.scheduled_for, r.created_at, "
+                   "CASE WHEN r.kind = 'radiology' AND EXISTS (SELECT 1 FROM portal_lab_report_files f WHERE f.report_id = r.id AND f.content_type LIKE 'image/%') THEN 1 ELSE 0 END AS has_image")
+
+    @staticmethod
+    def _lab_brief(row: dict) -> dict:
+        when = as_utc(row.get("performed_at") or row.get("scheduled_for") or row.get("created_at"))
+        return {"id": row["id"], "report_no": row.get("report_no") or "", "test_name": row["test_name"], "kind": row["kind"],
+                "date": when.astimezone(KARACHI).date().isoformat() if when else "", "has_image": bool(row.get("has_image"))}
+
+    def lab_reports(self, patient_id: int, limit: int = 20, only_ids: list[int] | None = None) -> list[dict]:
+        """The patient's READY reports, newest first. Reports that are requested, scheduled or cancelled are never returned.
+        `only_ids` (phase 6, re-checking search hits) narrows the same query to those report ids; the patient and `ready` filters still apply."""
+        rows = self._rows(f"SELECT {self.LAB_COLUMNS} FROM portal_lab_reports r WHERE r.patient_id = :id AND r.status = 'ready'", id=patient_id)
+        if only_ids is not None:
+            wanted = {int(i) for i in only_ids}
+            rows = [row for row in rows if row["id"] in wanted]
+        briefs = sorted((self._lab_brief(row) for row in rows), key=lambda item: (item["date"], item["id"]), reverse=True)
+        return briefs if only_ids is not None else briefs[:limit]
+
+    def lab_report(self, patient_id: int, report_id: int) -> dict | None:
+        """One READY report of this patient with its stored text, or None (also when the report belongs to someone else)."""
+        rows = self._rows(f"SELECT {self.LAB_COLUMNS}, r.results, r.findings, r.impression, r.comments, r.technique, r.reported_by_name "
+                          "FROM portal_lab_reports r WHERE r.patient_id = :id AND r.id = :report AND r.status = 'ready'", id=patient_id, report=report_id)
+        if not rows:
+            return None
+        row = rows[0]
+        results = [r for r in as_json(row.get("results"), []) if isinstance(r, dict)]
+        return {**self._lab_brief(row), "results": results, "findings": row.get("findings") or "", "impression": row.get("impression") or "",
+                "comments": row.get("comments") or "", "technique": row.get("technique") or "", "reported_by_name": row.get("reported_by_name") or ""}
+
+    def prescriptions(self, patient_id: int, active_only: bool = False, limit: int = 10, only_ids: list[int] | None = None) -> list[dict]:
+        """The patient's prescriptions, newest first, with their medicines. Same effective status as the portal (`rx_dict`): an `active`
+        prescription whose duration has passed is `completed`."""
+        today = self.now().astimezone(KARACHI).date()
+        rows = self._rows("SELECT p.id, p.rx_no, p.issued_on, p.duration_days, p.status, p.instructions, u.full_name AS doctor_name "
+                          "FROM portal_prescriptions p JOIN users u ON u.id = p.doctor_id WHERE p.patient_id = :id", id=patient_id)
+        out = []
+        for row in rows:
+            issued = as_day(row["issued_on"])
+            status = "completed" if row["status"] == "active" and issued and today > issued + timedelta(days=row["duration_days"] or 0) else row["status"]
+            if active_only and status != "active":
+                continue
+            out.append({"id": row["id"], "rx_no": row.get("rx_no") or "", "issued_on": issued.isoformat() if issued else "", "duration_days": row["duration_days"],
+                        "status": status, "doctor_name": row["doctor_name"], "instructions": row.get("instructions") or "", "items": []})
+        out.sort(key=lambda item: (item["issued_on"], item["id"]), reverse=True)
+        if only_ids is not None:   # phase 6: re-checking search hits; same patient filter and status rule, no limit
+            wanted = {int(i) for i in only_ids}
+            out = [item for item in out if item["id"] in wanted]
+        else:
+            out = out[:limit]
+        by_id = {item["id"]: item for item in out}
+        for item_row in self._rows("SELECT i.prescription_id, i.medicine, i.dosage, i.timing FROM portal_prescription_items i "
+                                   "JOIN portal_prescriptions p ON p.id = i.prescription_id WHERE p.patient_id = :id ORDER BY i.prescription_id, i.position", id=patient_id):
+            if item_row["prescription_id"] in by_id:
+                by_id[item_row["prescription_id"]]["items"].append({"medicine": item_row["medicine"], "dosage": item_row["dosage"], "timing": item_row["timing"]})
+        return out
+
+    def allergies(self, patient_id: int) -> dict:
+        """CURRENT allergies only (`deleted_at IS NULL`) and the \"no known allergies\" confirmation. The history table and deletion reasons are never read.
+        A database from before the allergy tables existed has nothing recorded; any other error is raised, so the caller never reports \"nothing recorded\" by mistake."""
+        if self._engine is None:
+            self._engine = create_engine(self.url)
+        names = set(inspect(self._engine).get_table_names())
+        if "portal_patient_allergies" not in names:
+            return {"items": [], "no_known_allergies": False, "confirmed_by_name": "", "confirmed_at": ""}
+        items = self._rows("SELECT id, substance, reaction, severity, note FROM portal_patient_allergies WHERE patient_id = :id AND deleted_at IS NULL ORDER BY id", id=patient_id)
+        status = {}
+        if "portal_patient_allergy_status" in names:
+            found = self._rows("SELECT s.no_known_allergies, s.confirmed_at, u.full_name AS confirmed_by_name FROM portal_patient_allergy_status s "
+                               "LEFT JOIN users u ON u.id = s.confirmed_by_doctor_id WHERE s.patient_id = :id", id=patient_id)
+            status = found[0] if found else {}
+        confirmed = as_utc(status.get("confirmed_at")) if status else None
+        return {"items": [{"id": r["id"], "substance": r["substance"], "reaction": r.get("reaction") or "", "severity": r.get("severity") or "", "note": r.get("note") or ""} for r in items],
+                "no_known_allergies": bool(status.get("no_known_allergies")) and not items,
+                "confirmed_by_name": (status.get("confirmed_by_name") or "") if status else "",
+                "confirmed_at": confirmed.astimezone(KARACHI).date().isoformat() if confirmed else ""}
+
+    # ---- phase 6: what the search index may hold, and the re-check of every hit
+    def searchable_records(self, patient_id: int | None = None) -> list[dict]:
+        """Everything the portal shows a patient that the record search may index: READY lab and radiology reports (findings, impression, comments and
+        result rows only) and prescriptions (medicines and instructions). Never allergies (read live by `allergies`), never history, never file bytes,
+        never non-ready reports. `patient_id=None` reads every patient (the sync job); a number reads one patient.
+        Each item: {ref, patient_id, kind, text}. `ref` is "lab:<id>" or "rx:<id>"."""
+        where, params = ("AND r.patient_id = :id", {"id": patient_id}) if patient_id is not None else ("", {})
+        out = []
+        for row in self._rows(f"SELECT {self.LAB_COLUMNS}, r.patient_id, r.results, r.findings, r.impression, r.comments FROM portal_lab_reports r WHERE r.status = 'ready' {where}", **params):
+            results = [r for r in as_json(row.get("results"), []) if isinstance(r, dict)]
+            parts = [row["test_name"], row["kind"], row.get("findings"), row.get("impression"), row.get("comments"),
+                     *(" ".join(str(r.get(k) or "") for k in ("test", "result", "unit", "flag")) for r in results)]
+            out.append({"ref": f"lab:{row['id']}", "patient_id": row["patient_id"], "kind": "lab", "text": ". ".join(str(p).strip() for p in parts if p and str(p).strip())})
+        where_rx = "WHERE p.patient_id = :id" if patient_id is not None else ""
+        items: dict[int, list[str]] = {}
+        for item in self._rows(f"SELECT i.prescription_id, i.medicine, i.dosage, i.timing FROM portal_prescription_items i JOIN portal_prescriptions p ON p.id = i.prescription_id {where_rx} ORDER BY i.prescription_id, i.position", **params):
+            items.setdefault(item["prescription_id"], []).append(str(item["medicine"] or "").strip())
+        for row in self._rows(f"SELECT p.id, p.patient_id, p.instructions FROM portal_prescriptions p {where_rx}", **params):
+            parts = [*items.get(row["id"], []), row.get("instructions")]
+            out.append({"ref": f"rx:{row['id']}", "patient_id": row["patient_id"], "kind": "rx", "text": ". ".join(str(p).strip() for p in parts if p and str(p).strip())})
+        return out
+
+    def verify_records(self, patient_id: int, refs: list[str]) -> list[dict]:
+        """Re-read search hits from the database. A ref comes back only when the row still exists, belongs to `patient_id` and is still patient-visible
+        (report `ready`). Anything else is silently left out, so the caller can count what was dropped. Each result has the display fields only:
+        {ref, kind, id, number, name, date, status, doctor_name}. The text the model sees is built from these, never from the vector store."""
+        lab_ids = [int(r[4:]) for r in refs if r.startswith("lab:") and r[4:].isdigit()]
+        rx_ids = [int(r[3:]) for r in refs if r.startswith("rx:") and r[3:].isdigit()]
+        found: dict[str, dict] = {}
+        if lab_ids:
+            for r in self.lab_reports(patient_id, only_ids=lab_ids):
+                found[f"lab:{r['id']}"] = {"ref": f"lab:{r['id']}", "kind": "lab", "id": r["id"], "number": r["report_no"], "name": r["test_name"], "date": r["date"], "status": "ready", "doctor_name": ""}
+        if rx_ids:
+            for r in self.prescriptions(patient_id, only_ids=rx_ids):
+                found[f"rx:{r['id']}"] = {"ref": f"rx:{r['id']}", "kind": "rx", "id": r["id"], "number": r["rx_no"], "name": "", "date": r["issued_on"], "status": r["status"], "doctor_name": r["doctor_name"]}
+        return [found[ref] for ref in refs if ref in found]
+

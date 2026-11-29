@@ -16,3 +16,4 @@ bash -c 'source e2e/env.sh; start_env; python3 e2e/full_journey_check.py; stop_e
 Each script prints PASS/FAIL per step plus any API 4xx/5xx seen, and exits non-zero on failure.
 
 * `assistant_booking_check.py` - step 4 chat booking through the portal bridge (API mocked; needs the portal and assistant vite dev servers on 5173 / 5174).
+* `assistant_lab_report_check.py` - phase 5: the `lab_report` card (text shown with its number, button only when an image exists) and the portal opening `/patient/print/radiology-report?id=` (API mocked; needs the vite dev servers on 5173 / 5174).

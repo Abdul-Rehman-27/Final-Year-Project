@@ -221,3 +221,45 @@ class PortalClinicalSummary(Base):
     source_hash: Mapped[str] = mapped_column(String(64), index=True)
     fields: Mapped[dict] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+
+
+class PortalPatientAllergy(Base):
+    """One allergy of a patient, edited by related doctors. Never physically removed: delete sets deleted_at."""
+    __tablename__ = "portal_patient_allergies"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    substance: Mapped[str] = mapped_column(String(120))
+    reaction: Mapped[str] = mapped_column(String(200), default="")
+    severity: Mapped[str] = mapped_column(String(20), default="")          # "", mild, moderate, severe
+    note: Mapped[str] = mapped_column(String(500), default="")
+    created_by_doctor_id: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_by_doctor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    deleted_by_doctor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    deletion_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+
+class PortalPatientAllergyStatus(Base):
+    """'No known allergies' confirmation. Row exists only while the doctor's confirmation stands."""
+    __tablename__ = "portal_patient_allergy_status"
+    patient_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    no_known_allergies: Mapped[bool] = mapped_column(Boolean, default=True)
+    confirmed_by_doctor_id: Mapped[int] = mapped_column(Integer)
+    confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+
+
+class PortalPatientAllergyHistory(Base):
+    """Append-only audit trail. No route or code path updates or deletes these rows."""
+    __tablename__ = "portal_patient_allergy_history"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    allergy_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    action: Mapped[str] = mapped_column(String(20))   # created, updated, deleted, status_set, status_cleared
+    changed_by_doctor_id: Mapped[int] = mapped_column(Integer)
+    changed_by_name: Mapped[str] = mapped_column(String(100))   # snapshot: stays readable if the name changes later
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    before: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    after: Mapped[dict | None] = mapped_column(JSON, nullable=True)

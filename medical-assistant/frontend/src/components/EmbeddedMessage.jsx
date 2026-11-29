@@ -3,6 +3,7 @@ import ClarifyChip from "./ClarifyChip";
 import { AppointmentCard, AppointmentPick, CancelAllCard, CancelledList, DoctorCards, HospitalCard } from "./DoctorCards";
 import { dictionaryFor, useT } from "../lib/i18n";
 import { PlusIcon } from "./Icons";
+import { LabReportCard } from "./RecordCards";
 
 // One chat message, ChatGPT-style: the patient's message is a teal bubble on the right; the assistant answers in a wide card with its avatar.
 const hasUrdu = (value) => /[\u0600-\u06ff]/.test(value || "");
@@ -36,6 +37,7 @@ export default function EmbeddedMessage({ t: pageT, message, contact, canReply, 
   else if (structured?.type === "appointment" && structured.action !== "cancel" && structured.appointment) card = <AppointmentCard t={t} heading={heading} appointment={structured.appointment} />;
   else if (structured?.type === "appointment_pick" && Array.isArray(structured.appointments)) card = <AppointmentPick t={t} heading={heading} action={structured.action} appointments={structured.appointments} live={live} onPick={onBook} />;
   else if (structured?.type === "confirm_cancel_all" && Array.isArray(structured.appointments)) card = <CancelAllCard t={t} heading={heading} appointments={structured.appointments} live={live} onChoose={onBook} />;
+  else if (structured?.type === "lab_report" && structured.report) card = <LabReportCard report={structured.report} message={structured.message || message.content || ""} />;
   else if (structured?.type === "appointment_list" && Array.isArray(structured.appointments)) card = <CancelledList t={t} heading={heading} appointments={structured.appointments} />;
   const working = structured?.type === "portal_action";
 
@@ -45,7 +47,10 @@ export default function EmbeddedMessage({ t: pageT, message, contact, canReply, 
       <AssistantAvatar />
       <div className={`min-w-0 flex-1 rounded-3xl rounded-ss-lg border border-line bg-white p-5 text-ink shadow-[0_1px_2px_rgba(15,42,39,0.04)] ${working ? "animate-pulse" : ""}`}>
         {card ? card : medical
-          ? <StructuredReply data={structured} language={message.language} contact={contact} bare hideFollowUp />
+          ? <div className="space-y-4">
+              <StructuredReply data={structured} language={message.language} contact={contact} bare hideFollowUp />
+              {Array.isArray(structured.doctors) && structured.doctors.length > 0 && <DoctorCards t={t} doctors={structured.doctors} bookingEnabled={Boolean(structured.booking_enabled)} busy={busy} onBook={onBook} />}
+            </div>
           : <div dir="auto" className={`whitespace-pre-wrap break-words text-[16px] leading-7 ${hasUrdu(text) ? "font-urdu leading-9" : ""}`}>{text}</div>}
         {question && <ClarifyChip t={t} question={question} active={replyActive} onPick={canReply ? () => onReplyPick(question) : undefined} />}
       </div>

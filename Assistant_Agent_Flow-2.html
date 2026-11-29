@@ -1,0 +1,418 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Assistant Agent Flow</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one reading column, wide figures scroll inside their own frame. Colour code: teal = new, grey outline = reused as is, amber = small edit to existing code. */
+:root {
+  --bg: #f4f7f6; --surface: #ffffff; --fg: #13211f; --muted: #587069; --line: #d3dedb; --line-strong: #8fa39e;
+  --accent: #0a6b60; --accent-soft: #d9efeb; --warn: #9a5700; --warn-soft: #fbeedb;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif; --body: "Inter", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1615; --surface: #152220; --fg: #e5eeec; --muted: #98aea9; --line: #293b38; --line-strong: #5d7772;
+  --accent: #52c6b4; --accent-soft: #133a35; --warn: #e3a54d; --warn-soft: #3a2c14; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e1615; --surface: #152220; --fg: #e5eeec; --muted: #98aea9; --line: #293b38; --line-strong: #5d7772;
+  --accent: #52c6b4; --accent-soft: #133a35; --warn: #e3a54d; --warn-soft: #3a2c14; color-scheme: dark; }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.6; padding-block: 32px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 1040px; margin: 0 auto; display: grid; gap: 44px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(28px, 4.5vw, 40px); letter-spacing: -0.01em; }
+h2 { font-size: 22px; } h3 { font-size: 16px; }
+p { margin: 0; max-width: 68ch; } .lede { font-size: 17px; color: var(--muted); margin-top: 12px; }
+section { display: grid; gap: 16px; min-width: 0; }
+.eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.sw { width: 22px; height: 14px; border-radius: 3px; border: 1.5px solid var(--line-strong); background: var(--surface); }
+.sw.new { background: var(--accent-soft); border-color: var(--accent); }
+figure { margin: 0; display: grid; gap: 10px; min-width: 0; }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 12px; }
+.scroll svg { display: block; min-width: 760px; width: 100%; height: auto; }
+figcaption { font-size: 13px; color: var(--muted); max-width: 80ch; }
+svg text { font-family: var(--body); fill: var(--fg); } svg .t { font-size: 13px; font-weight: 600; } svg .s { font-size: 11px; fill: var(--muted); } svg .sf { font-size: 11px; fill: var(--fg); }
+svg .lab { font-size: 11px; fill: var(--muted); } svg .labn { font-size: 11px; fill: var(--accent); font-weight: 600; }
+svg .box { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1.5; } svg .new { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
+svg .edit { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.5; }
+svg .frame { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; } svg .lnn { stroke: var(--accent); stroke-width: 1.8; fill: none; } svg .dash { stroke-dasharray: 4 4; }
+svg .life { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 3 5; } svg .mk { fill: var(--muted); } svg .mkn { fill: var(--accent); }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.panel { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 16px 18px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.panel.new { border-color: var(--accent); background: var(--accent-soft); }
+.panel ol, .panel ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; } .panel li { max-width: 60ch; }
+code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .88em; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+.panel.new code { background: var(--surface); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+.tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); white-space: nowrap; }
+.tag.new { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); } .tag.gone { text-decoration: line-through; }
+.tag.edit { color: var(--warn); border-color: var(--warn); background: var(--warn-soft); }
+.find { border-left: 3px solid var(--warn); background: var(--warn-soft); border-radius: 0 8px 8px 0; padding: 12px 16px; display: grid; gap: 4px; }
+.find b { font-family: var(--display); } .find p { max-width: 74ch; }
+.phase { display: grid; grid-template-columns: 40px 1fr; gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.phase .n { font-family: var(--display); font-weight: 700; font-size: 22px; color: var(--accent); }
+.phase ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+.fields { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 560px) { .phase { grid-template-columns: 28px 1fr; } }
+</style>
+
+<main>
+<header>
+  <div class="eyebrow">City Hospital Medical Assistant</div>
+  <h1>One agent instead of a rule chain</h1>
+  <p class="lede">Every patient message goes to one agent call. The agent keeps your triage prompt for symptoms and uses tools for doctors, slots, hospital info, the patient's records and booking. The server stays in control of anything that changes data or reaches the patient.</p>
+</header>
+
+<section>
+  <h2>How a message flows</h2>
+  <div class="legend">
+    <span><i class="sw new"></i>New code</span><span><i class="sw"></i>Existing, used as is</span>
+  </div>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1190 510" role="img" aria-label="A patient message enters send_message, goes to an agent loop that calls four tool groups backed by a vector database, live SQL and the portal, then passes through server guards and a reply assembler to the chat card.">
+      <defs>
+        <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mk" d="M0 0L10 5L0 10z"/></marker>
+        <marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mkn" d="M0 0L10 5L0 10z"/></marker>
+      </defs>
+      <rect class="box" x="20" y="40" width="160" height="60" rx="8"/><text class="t" x="34" y="66">Patient</text><text class="s" x="34" y="84">types, or taps a card</text>
+      <rect class="box" x="220" y="40" width="170" height="60" rx="8"/><text class="t" x="234" y="66">send_message</text><text class="s" x="234" y="84">save · detect language</text>
+      <line class="ln" x1="180" y1="70" x2="220" y2="70" marker-end="url(#a)"/>
+
+      <rect class="frame" x="430" y="14" width="250" height="308" rx="12"/>
+      <text class="labn" x="445" y="34">Agent loop · agent.py</text>
+      <rect class="new" x="445" y="46" width="220" height="60" rx="8"/><text class="t" x="459" y="72">Model call</text><text class="s" x="459" y="90">triage prompt + tool list</text>
+      <rect class="new" x="445" y="132" width="220" height="50" rx="8"/><text class="t" x="459" y="162">Tool call, or final answer?</text>
+      <rect class="new" x="445" y="240" width="220" height="62" rx="8"/><text class="t" x="459" y="266">Tool runner</text><text class="s" x="459" y="284">patient ID from server · max 4 steps</text>
+      <line class="lnn" x1="390" y1="76" x2="445" y2="76" marker-end="url(#an)"/>
+      <line class="lnn" x1="555" y1="106" x2="555" y2="132" marker-end="url(#an)"/>
+      <line class="lnn" x1="555" y1="182" x2="555" y2="240" marker-end="url(#an)"/><text class="lab" x="563" y="216">tool call</text>
+      <path class="lnn" d="M665 252 H673 V76 H667" marker-end="url(#an)"/><text class="lab" x="684" y="170">result</text>
+      <line class="lnn" x1="665" y1="285" x2="705" y2="285"/>
+
+      <line class="lnn" x1="705" y1="52" x2="705" y2="285"/>
+      <rect class="new" x="730" y="24" width="240" height="56" rx="8"/><text class="t" x="744" y="46">Doctors &amp; slots</text><text class="s" x="744" y="64">find_doctors · get_slots · next_slots</text>
+      <rect class="new" x="730" y="92" width="240" height="56" rx="8"/><text class="t" x="744" y="114">Hospital &amp; my appointments</text><text class="s" x="744" y="132">get_hospital_info · my_appointments</text>
+      <rect class="new" x="730" y="160" width="240" height="56" rx="8"/><text class="t" x="744" y="182">My records</text><text class="s" x="744" y="200">lab, Rx, allergies, search records</text>
+      <rect class="new" x="730" y="228" width="240" height="56" rx="8"/><text class="t" x="744" y="250">Booking</text><text class="s" x="744" y="268">propose · confirm</text>
+      <line class="lnn" x1="705" y1="52" x2="730" y2="52" marker-end="url(#an)"/><line class="lnn" x1="705" y1="120" x2="730" y2="120" marker-end="url(#an)"/>
+      <line class="lnn" x1="705" y1="188" x2="730" y2="188" marker-end="url(#an)"/><line class="lnn" x1="705" y1="256" x2="730" y2="256" marker-end="url(#an)"/>
+
+      <rect class="new" x="1010" y="24" width="170" height="56" rx="8"/><text class="t" x="1024" y="46">Vector DB</text><text class="s" x="1024" y="64">mirrors Postgres</text>
+      <rect class="box" x="1010" y="92" width="170" height="124" rx="8"/><text class="t" x="1024" y="118">Live SQL</text><text class="s" x="1024" y="138">HospitalConnector</text><text class="s" x="1024" y="154">slots, appointments,</text><text class="s" x="1024" y="170">lab, Rx, allergies, hours</text>
+      <rect class="box" x="1010" y="228" width="170" height="56" rx="8"/><text class="t" x="1024" y="250">Portal page</text><text class="s" x="1024" y="268">postMessage handshake</text>
+      <line class="ln" x1="970" y1="52" x2="1010" y2="52" marker-end="url(#a)"/><line class="ln" x1="970" y1="120" x2="1010" y2="120" marker-end="url(#a)"/>
+      <line class="ln" x1="970" y1="188" x2="1010" y2="188" marker-end="url(#a)"/><line class="ln" x1="970" y1="256" x2="1010" y2="256" marker-end="url(#a)"/>
+
+      <line class="lnn" x1="555" y1="322" x2="555" y2="412" marker-end="url(#an)"/><text class="lab" x="563" y="372">final reply</text>
+      <rect class="new" x="405" y="412" width="300" height="76" rx="8"/><text class="t" x="419" y="438">Server guards</text><text class="s" x="419" y="456">emergency drops all tools · proposals used once</text><text class="s" x="419" y="472">cards built from tool output, not model text</text>
+      <rect class="box" x="200" y="412" width="160" height="76" rx="8"/><text class="t" x="214" y="438">Reply assembler</text><text class="s" x="214" y="456">triage JSON + cards</text><text class="s" x="214" y="472">parse_structured_reply</text>
+      <rect class="edit" x="20" y="412" width="140" height="76" rx="8"/><text class="t" x="34" y="438">Chat card</text><text class="s" x="34" y="456">EmbeddedMessage.jsx</text><text class="s" x="34" y="472">small change</text>
+      <line class="ln" x1="405" y1="450" x2="360" y2="450" marker-end="url(#a)"/><line class="ln" x1="200" y1="450" x2="160" y2="450" marker-end="url(#a)"/>
+      <line class="ln dash" x1="90" y1="412" x2="90" y2="104" marker-end="url(#a)"/><text class="lab" x="100" y="260">reply shown</text>
+    </svg>
+    </div>
+    <figcaption>The model writes the triage card from its own knowledge, then decides whether a tool would help. Tools read real hospital data. The server adds the patient ID, drops tools on an emergency, and builds doctor and report cards from tool results.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Before and after in <code>send_message</code></h2>
+  <div class="cols">
+    <div class="panel">
+      <h3>Today: first rule that matches wins</h3>
+      <ol>
+        <li>Detect language</li>
+        <li><code>portal_flow.handle</code> (keyword parser and state machine)</li>
+        <li><code>recommend_reply</code> (two model calls plus knowledge base)</li>
+        <li><code>connector_reply</code> (word lists, then an intent model call)</li>
+        <li>Local test booking via <code>pending_booking</code></li>
+        <li><code>no_data_for</code> word rules, then <code>find_patient_facts</code></li>
+        <li>Triage prompt (<code>REPLY_SYSTEM_PROMPT</code>)</li>
+      </ol>
+    </div>
+    <div class="panel new">
+      <h3>After: one call decides</h3>
+      <ol>
+        <li>Detect language (unchanged)</li>
+        <li><code>run_agent(...)</code> with the triage prompt and tools</li>
+        <li>Server guards and card assembly</li>
+        <li>Save message, state and usage (unchanged)</li>
+      </ol>
+      <p>Same reply shapes, same <code>/action-result</code> route. The front end gains doctor cards under a triage card and one lab report card.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>What runs for each kind of message</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Patient says</th><th>Agent does</th><th>Patient sees</th></tr>
+    <tr><td>"Fever and sore throat for 2 days"</td><td>Writes the triage JSON. Then <code>find_doctors</code> using a real department name, then <code>next_slots</code>.</td><td>Triage card, doctor cards with free times</td></tr>
+    <tr><td>"Chest pain, can't breathe"</td><td>Writes the triage JSON with level <code>emergency</code>. Server drops any tool calls.</td><td>Emergency card and phone numbers added by the app</td></tr>
+    <tr><td>"I get headaches" (vague)</td><td>Triage with a follow-up question. No tool.</td><td>Triage card and the dashed follow-up chip</td></tr>
+    <tr><td>"Is Dr Malik free tomorrow?"</td><td><code>find_doctors</code> then <code>get_slots</code></td><td>Doctor card</td></tr>
+    <tr><td>"What are your visiting hours?"</td><td><code>get_hospital_info</code></td><td>Hospital card</td></tr>
+    <tr><td>"What did the doctor prescribe?"</td><td><code>list_my_prescriptions</code>, checks every medicine, then <code>search_my_records</code> before saying "not found"</td><td>Answer with prescription number as source</td></tr>
+    <tr><td>"What am I allergic to?"</td><td><code>list_my_allergies</code>. Reads only what a doctor entered. Says "no known allergies" only when a doctor recorded that, otherwise "none recorded".</td><td>The recorded allergies with who entered them and when, "no known allergies, recorded by Dr X", or "none recorded, please tell your doctor"</td></tr>
+    <tr><td>"Explain my abc test"</td><td><code>list_my_lab_reports</code>, picks the match, <code>get_lab_report</code></td><td>The report's values with the report number, then a plain explanation marked as the assistant's</td></tr>
+    <tr><td>"Show my chest X-ray report"</td><td>Same two tools. Returns the written description and <code>{report_id, has_image}</code>.</td><td>Report card with the description and a View report image button</td></tr>
+    <tr><td>"Book, move or cancel"</td><td><code>propose_*</code>, waits, then <code>confirm</code></td><td>Confirm card, then the portal result card</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>Lab reports and images</h2>
+  <div class="cols">
+    <div class="panel new">
+      <h3>Rules the tool enforces</h3>
+      <ol>
+        <li>If <code>findings</code> or <code>impression</code> has text, show it with the report number and offer View report image when an image exists.</li>
+        <li>If both are empty and an image exists, show a fixed apology line (per language), then the View report image button. The model never describes the image.</li>
+        <li>If there is neither, say the report has nothing to show yet and point to the doctor.</li>
+      </ol>
+      <p>PDFs are download copies only. Nothing reads them: no extraction, no OCR. The Doctor Portal summary applies the same three rules to its report cards, but opens files in a preview popup (see the summarizer section).</p>
+    </div>
+    <div class="panel">
+      <h3>What the portal already does</h3>
+      <ul>
+        <li><code>RadiologyReportPage</code> at <code>/patient/print/radiology-report?id=</code> loads the report, loads its image files and renders them with <code>ReportImage</code>.</li>
+        <li><code>GET /patient/lab-reports/{id}</code> and <code>.../files/{file_id}</code> call <code>own_lab</code>, which requires <code>patient_id == user.id</code>. The file route also requires <code>status == "ready"</code>.</li>
+        <li>So the portal needs no new image code and no new ownership check.</li>
+      </ul>
+    </div>
+  </div>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1000 490" role="img" aria-label="Sequence: the patient asks for an X-ray report, the assistant returns the description plus report id and has_image, the chat asks the portal page to open the report, and the portal page loads it with the patient's own login.">
+      <defs>
+        <marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mk" d="M0 0L10 5L0 10z"/></marker>
+        <marker id="cn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mkn" d="M0 0L10 5L0 10z"/></marker>
+      </defs>
+      <g class="t"><text x="110" y="24" text-anchor="middle">Chat UI</text><text x="370" y="24" text-anchor="middle">Assistant + agent</text><text x="630" y="24" text-anchor="middle">Portal page</text><text x="890" y="24" text-anchor="middle">Portal backend</text></g>
+      <line class="life" x1="110" y1="36" x2="110" y2="480"/><line class="life" x1="370" y1="36" x2="370" y2="480"/><line class="life" x1="630" y1="36" x2="630" y2="480"/><line class="life" x1="890" y1="36" x2="890" y2="480"/>
+
+      <line class="lnn" x1="110" y1="70" x2="370" y2="70" marker-end="url(#cn)"/><text class="lab" x="120" y="62">"Show my chest X-ray report"</text>
+      <rect class="new" x="385" y="86" width="280" height="52" rx="6"/><text class="sf" x="397" y="106">list_my_lab_reports → get_lab_report</text><text class="sf" x="397" y="124">description + {report_id, has_image}, no file data</text>
+      <line class="lnn dash" x1="370" y1="168" x2="110" y2="168" marker-end="url(#cn)"/><text class="lab" x="120" y="160">lab_report card: description + "View report image"</text>
+      <line class="lnn" x1="110" y1="225" x2="630" y2="225" marker-end="url(#cn)"/><text class="lab" x="120" y="217">postMessage "medical-assistant-open-report" {reportId}</text>
+      <rect class="edit" x="500" y="240" width="270" height="52" rx="6"/><text class="sf" x="512" y="260">PatientChat.jsx: checks origin and integer id,</text><text class="sf" x="512" y="278">writeHandoff, opens radiology-report?id=</text>
+      <line class="ln" x1="630" y1="325" x2="890" y2="325" marker-end="url(#c)"/><text class="lab" x="640" y="317">GET /patient/lab-reports/{id}</text>
+      <line class="ln dash" x1="890" y1="362" x2="630" y2="362" marker-end="url(#c)"/><text class="lab" x="640" y="354">404 unless it is this patient's report</text>
+      <line class="ln" x1="630" y1="405" x2="890" y2="405" marker-end="url(#c)"/><text class="lab" x="640" y="397">GET .../files/{file_id} (useReportImages)</text>
+      <line class="ln dash" x1="890" y1="445" x2="630" y2="445" marker-end="url(#c)"/><text class="lab" x="640" y="437">image bytes, ready reports only</text>
+    </svg>
+    </div>
+    <figcaption>The assistant never touches image bytes. The chat sends only a whole-number report id to the portal, which opens its own existing page with the signed-in patient's session. A wrong id gets a 404 from the portal backend.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Clinical summarizer: stays in the Doctor Portal, three changes</h2>
+  <p>The agent still has no summary tool and the chat never shows a summary. The flow is the same: a doctor clicks View medical history, <code>POST /doctor/patients/{id}/summary</code> asks the assistant service, and the Medical history summary page shows the result. What changes is what feeds it and what the page shows beside it.</p>
+  <div class="cols">
+    <div class="panel new"><h3>1. Doctors enter allergies</h3><p>A new table, <code>portal_patient_allergies</code>, holds one row per allergy: substance, reaction, severity, note, the doctor who entered it and timestamps. Any doctor who is related to the patient (a confirmed or completed appointment, the existing <code>related()</code> check) can add, edit and delete rows. Patients cannot change them.</p><p>The Allergies card shows the rows exactly as entered. With no rows it keeps today's "Not recorded / ask the patient" text, unless a doctor has confirmed <b>No known allergies</b>. That confirmation is a separate record (<code>portal_patient_allergy_status</code>: flag, doctor, time). It can be set only while there are no allergy rows, and adding a row clears it. The summarizer receives the rows and the flag, so the summary field is grounded and any change gives a new hash and a fresh summary.</p></div>
+    <div class="panel new"><h3>2. Whole history</h3><p>The three doctor filters in <code>CityHospitalSource.records</code> go: appointments, prescriptions and lab reports are read for the patient across all doctors, including reports the patient booked herself (<code>requested_by_doctor_id</code> empty). Ready lab reports only, as today.</p><p>Access stays scoped to the patient: the portal route checks <code>related()</code> before it asks for a summary, and only that patient's ID reaches the summarizer. <code>appointment_id</code> only identifies the appointment the doctor opened the page from (it is still validated as this doctor's own appointment for this patient). It never narrows the history.</p></div>
+    <div class="panel new"><h3>3. Report files shown by the lab rules</h3><p>The summary page gets a Lab and radiology reports card built from the portal's own tables, not from model text. It follows the same three rules as the chat. Files open in a preview popup on the same page: images as images, PDFs in an embedded viewer. There is no download link. PDFs and images are never sent to the model: no extraction and no OCR, so the "OCR not enabled" warning disappears. All report data comes from PostgreSQL.</p></div>
+  </div>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1000 640" role="img" aria-label="Sequence: the doctor page asks the portal backend for a summary, the portal asks the summarizer service, which reads the whole history including allergies from SQL and calls the model only when the Markdown hash is new. The portal then adds allergy rows and report cards from its own tables and returns everything to the page. A later tap on View report image fetches the file from the portal.">
+      <defs>
+        <marker id="d" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mk" d="M0 0L10 5L0 10z"/></marker>
+        <marker id="dn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mkn" d="M0 0L10 5L0 10z"/></marker>
+      </defs>
+      <g class="t"><text x="110" y="24" text-anchor="middle">Doctor page</text><text x="370" y="24" text-anchor="middle">Portal backend</text><text x="630" y="24" text-anchor="middle">Summarizer service</text><text x="890" y="24" text-anchor="middle">Model</text></g>
+      <line class="life" x1="110" y1="36" x2="110" y2="630"/><line class="life" x1="370" y1="36" x2="370" y2="630"/><line class="life" x1="630" y1="36" x2="630" y2="630"/><line class="life" x1="890" y1="36" x2="890" y2="630"/>
+
+      <line class="ln" x1="110" y1="68" x2="370" y2="68" marker-end="url(#d)"/><text class="lab" x="120" y="60">View medical history → POST /summary</text>
+      <rect class="edit" x="250" y="82" width="240" height="34" rx="6"/><text class="sf" x="262" y="103">related() check, as today</text>
+      <line class="ln" x1="370" y1="140" x2="630" y2="140" marker-end="url(#d)"/><text class="lab" x="380" y="132">POST /summaries/by-patient (wait up to 300 s)</text>
+      <rect class="new" x="480" y="154" width="300" height="86" rx="6"/><text class="sf" x="492" y="174">Reads by SQL, no doctor filter:</text><text class="sf" x="492" y="191">profile, all appointments, all prescriptions,</text><text class="sf" x="492" y="208">ready reports (with report_no), allergies + flag,</text><text class="sf" x="492" y="225">patient_records. No file bytes are selected.</text>
+      <rect class="box" x="480" y="256" width="300" height="34" rx="6"/><text class="sf" x="492" y="277">Markdown hash seen before? Return cached.</text>
+      <line class="ln" x1="630" y1="320" x2="890" y2="320" marker-end="url(#d)"/><text class="lab" x="640" y="312">only when the hash is new: Markdown</text>
+      <line class="ln dash" x1="890" y1="352" x2="630" y2="352" marker-end="url(#d)"/><text class="lab" x="640" y="344">ten summary fields</text>
+      <line class="ln dash" x1="630" y1="386" x2="370" y2="386" marker-end="url(#d)"/><text class="lab" x="380" y="378">fields, summary id</text>
+      <rect class="new" x="200" y="400" width="340" height="68" rx="6"/><text class="sf" x="212" y="420">Portal adds from its own tables, on every call:</text><text class="sf" x="212" y="437">allergy rows, and one card per ready report</text><text class="sf" x="212" y="454">(text and files), by the lab rules</text>
+      <line class="lnn dash" x1="370" y1="496" x2="110" y2="496" marker-end="url(#dn)"/><text class="lab" x="120" y="488">{ fields, allergies, reports }</text>
+      <line class="lnn" x1="110" y1="540" x2="370" y2="540" marker-end="url(#dn)"/><text class="lab" x="120" y="532">tap a report file (PDF or image)</text>
+      <line class="lnn" x1="110" y1="580" x2="370" y2="580" marker-end="url(#dn)"/><text class="lab" x="120" y="572">GET /doctor/lab-reports/{id}/files/{file_id}</text>
+      <line class="lnn dash" x1="370" y1="615" x2="110" y2="615" marker-end="url(#dn)"/><text class="lab" x="120" y="607">file bytes: own request, or ready report of a related patient</text>
+    </svg>
+    </div>
+    <figcaption>The model only ever sees text from the database. Allergy rows, the no-known-allergies flag and report cards never pass through it, so the Allergies card and the report numbers cannot be reworded or invented.</figcaption>
+  </figure>
+  <div class="tablewrap"><table>
+    <tr><th>Your decision</th><th>What the code does today</th><th>Work needed</th></tr>
+    <tr><td>Show all ten fields, including <code>assessment_and_plan</code></td><td><code>SUMMARY_KEYS</code> holds all ten. The page shows five as cards and the rest under "More from the record".</td><td><span class="tag">none</span></td></tr>
+    <tr><td>Generate on request, with a timeout, cache successes, refresh when records change</td><td>Each click rebuilds the Markdown and hashes it. An unchanged hash returns the cached summary with no model call. A changed record, including an allergy, gives a new hash and a fresh summary. The portal waits 120 seconds, then returns <code>SUMMARY_UNAVAILABLE</code>.</td><td><span class="tag edit">edit</span> Whole history makes the input larger, so the chunked path (several model calls) runs more often. The timeout goes from 120 to 300 seconds, set by <code>SUMMARY_TIMEOUT_SECONDS</code> so it can change without a code edit. The page shows a "still preparing" message while it waits.</td></tr>
+    <tr><td>Build from actual records, never from another AI summary</td><td>The source is <code>CityHospitalSource.records</code>. No generated summary is fed in.</td><td><span class="tag new">change</span> Drop the three doctor filters, add allergies, add <code>report_no</code>, stop selecting file bytes.</td></tr>
+    <tr><td>Show the generation time and a verify reminder</td><td>The page shows "Auto-generated from the patient's record on {date}… Please verify against the original records." (<code>doctor.summary.auto</code>).</td><td><span class="tag">none</span></td></tr>
+    <tr><td>Doctors add, edit and delete allergies</td><td>No allergy column or table exists. The Allergies card reads "Not recorded" unless a note in <code>patient_records</code> happens to mention one.</td><td><span class="tag new">new</span> Allergy table, a no-known-allergies record, five doctor routes, editor on the summary card and the patient profile page, read-only agent tool.</td></tr>
+    <tr><td>Summary covers the whole history</td><td><code>doctor_id</code> limits appointments, prescriptions and lab reports to the requesting doctor.</td><td><span class="tag edit">edit</span> Remove the filters. See the access note below.</td></tr>
+    <tr><td>Keep lab files in the summary, shown by the agent-flow rules, opened in a preview popup, never fed to the model</td><td><code>records_to_markdown</code> reads PDF text and skips images with an OCR warning.</td><td><span class="tag edit">edit</span> Replace file reading with report cards using the three lab rules and a preview popup.</td></tr>
+  </table></div>
+  <div class="cols">
+    <div class="panel new">
+      <h3>Report cards in the summary</h3>
+      <ol>
+        <li>If <code>results</code>, <code>findings</code> or <code>impression</code> has text, show it with the report number. Add a View button for each file (image or PDF).</li>
+        <li>If all three are empty and an image exists, show a fixed line per language (English and Urdu keys in the doctor i18n files), then the View button. Nothing describes the image.</li>
+        <li>If there is neither, show "nothing to show yet" for that report.</li>
+        <li>View opens a popup on the same page with a preview: an image, or the PDF in an embedded viewer. No download link. Files are never read or sent to the model.</li>
+      </ol>
+    </div>
+    <div class="panel">
+      <h3>Allergies, step by step</h3>
+      <ul>
+        <li><code>GET / POST /doctor/patients/{id}/allergies</code> and <code>PATCH / DELETE .../allergies/{allergy_id}</code>, each behind <code>related()</code> and a 404 for anyone else.</li>
+        <li><code>PUT /doctor/patients/{id}/allergy-status</code> with <code>{no_known_allergies: true}</code> records "no known allergies". It returns 409 while allergy rows exist, and adding a row clears it.</li>
+        <li>Delete removes the row. The next summary request has a new hash.</li>
+        <li>The agent's <code>list_my_allergies</code> reads the same table through <code>HospitalConnector</code>, for the signed-in patient only.</li>
+        <li>New tables from a <code>v012</code> migration using <code>create_all</code>, like <code>v009</code>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="find"><b>Whole history changes who can see what.</b><p>Any doctor with a confirmed or completed appointment with a patient will now see that patient's prescriptions and reports from other doctors in the summary. The doctor lab routes <code>GET /doctor/lab-reports/{id}</code> and <code>.../files/{file_id}</code> currently require <code>requested_by_doctor_id == user.id</code>, so the preview would return 404 for another doctor's report. The file route must also serve PDFs inline for the preview. They need one more case: the report is <code>ready</code> and the doctor is related to its patient. The doctor's own Lab reports list stays limited to their own requests.</p></div>
+  <div class="find"><b>The summarizer's upload route is untouched.</b><p><code>POST /summaries</code> (upload a file) still uses <code>_file_text</code>, because it summarizes a file the user supplies. Only the by-patient path stops reading lab files.</p></div>
+</section>
+
+<section>
+  <h2>Booking, step by step</h2>
+  <div class="legend"><span><i class="sw new"></i>New: the agent replaces the parser</span><span><i class="sw"></i>Existing: <code>issue_action</code>, portal bridge, <code>build_outcome</code></span></div>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1000 660" role="img" aria-label="Sequence from the patient asking to book, through agent lookups and a stored proposal, to the portal booking and the outcome card. Only the agent steps are new.">
+      <defs>
+        <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mk" d="M0 0L10 5L0 10z"/></marker>
+        <marker id="bn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mkn" d="M0 0L10 5L0 10z"/></marker>
+      </defs>
+      <g class="t"><text x="110" y="24" text-anchor="middle">Chat UI</text><text x="370" y="24" text-anchor="middle">Assistant + agent</text><text x="630" y="24" text-anchor="middle">Portal page</text><text x="890" y="24" text-anchor="middle">Portal backend</text></g>
+      <line class="life" x1="110" y1="36" x2="110" y2="650"/><line class="life" x1="370" y1="36" x2="370" y2="650"/><line class="life" x1="630" y1="36" x2="630" y2="650"/><line class="life" x1="890" y1="36" x2="890" y2="650"/>
+
+      <line class="lnn" x1="110" y1="70" x2="370" y2="70" marker-end="url(#bn)"/><text class="lab" x="120" y="62">"Book Dr Malik tomorrow evening"</text>
+      <rect class="new" x="385" y="88" width="230" height="34" rx="6"/><text class="sf" x="397" y="109">find_doctors → get_slots (read only)</text>
+      <line class="lnn dash" x1="370" y1="150" x2="110" y2="150" marker-end="url(#bn)"/><text class="lab" x="120" y="142">doctor card with free times</text>
+      <line class="lnn" x1="110" y1="195" x2="370" y2="195" marker-end="url(#bn)"/><text class="lab" x="120" y="187">tap a slot ("Book Dr Malik on 2026-12-01 at 18:30")</text>
+      <rect class="new" x="385" y="212" width="250" height="50" rx="6"/><text class="sf" x="397" y="231">propose_booking: checks the slot is free,</text><text class="sf" x="397" y="248">saves proposal id + params in state</text>
+      <line class="lnn dash" x1="370" y1="290" x2="110" y2="290" marker-end="url(#bn)"/><text class="lab" x="120" y="282">"Shall I book this?" with details</text>
+      <line class="lnn" x1="110" y1="335" x2="370" y2="335" marker-end="url(#bn)"/><text class="lab" x="120" y="327">"yes", or a fixed confirm message</text>
+      <rect class="new" x="385" y="352" width="260" height="50" rx="6"/><text class="sf" x="397" y="371">confirm(proposal_id): exists, same patient,</text><text class="sf" x="397" y="388">not expired, not already used</text>
+      <line class="ln dash" x1="370" y1="430" x2="110" y2="430" marker-end="url(#b)"/><text class="lab" x="120" y="422">issue_action → portal_action {action_id, params}</text>
+      <line class="ln" x1="110" y1="475" x2="630" y2="475" marker-end="url(#b)"/><text class="lab" x="120" y="467">requestPortalAction: postMessage "book"</text>
+      <line class="ln" x1="630" y1="515" x2="890" y2="515" marker-end="url(#b)"/><text class="lab" x="640" y="507">signed-in patient's own request</text>
+      <line class="ln dash" x1="890" y1="550" x2="630" y2="550" marker-end="url(#b)"/><text class="lab" x="640" y="542">appointment, or error code</text>
+      <line class="ln dash" x1="630" y1="585" x2="110" y2="585" marker-end="url(#b)"/><text class="lab" x="120" y="577">postMessage result</text>
+      <line class="ln" x1="110" y1="620" x2="370" y2="620" marker-end="url(#b)"/><text class="lab" x="120" y="612">POST /action-result → build_outcome → appointment card</text>
+    </svg>
+    </div>
+    <figcaption>Only the first half changes. The model never executes the confirmation: the server checks the stored proposal and marks it used the moment it runs, so a repeated "yes" cannot book twice. From <code>issue_action</code> onward nothing in <code>useChat.js</code>, the portal booking handler or <code>build_outcome</code> is touched.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Tools and where each one reads</h2>
+  <div class="tablewrap"><table>
+    <tr><th>Tool</th><th>Backed by</th><th>Reuse</th></tr>
+    <tr><td><code>find_doctors(specialty)</code></td><td>Vector DB; falls back to <code>connector.doctors()</code></td><td><span class="tag">existing</span> <code>doctors()</code> already returns department and specialty</td></tr>
+    <tr><td><code>get_slots(doctor_id, date)</code><br><code>next_slots(doctor_id)</code></td><td>Live SQL</td><td><span class="tag">existing</span> <code>connector.slots</code>, <code>next_slots</code></td></tr>
+    <tr><td><code>get_hospital_info()</code></td><td>Live SQL</td><td><span class="tag">existing</span> <code>connector.hospital()</code></td></tr>
+    <tr><td><code>my_appointments()</code></td><td>Live SQL</td><td><span class="tag">existing</span> <code>connector.appointments(patient)</code></td></tr>
+    <tr><td><code>list_my_lab_reports()</code><br><code>get_lab_report(id)</code></td><td>Live SQL, ready reports only. Returns <code>report_no</code>, <code>results</code>, <code>findings</code>, <code>impression</code>, <code>comments</code>, <code>technique</code> and <code>{report_id, has_image}</code>.</td><td><span class="tag new">new queries</span> <code>CityHospitalSource</code> reads these tables but does not select the report number. <code>has_image</code> is true only for radiology reports with an image file.</td></tr>
+    <tr><td><code>list_my_prescriptions(active_only)</code></td><td>Live SQL</td><td><span class="tag new">new query</span> adapt the prescription join in <code>CityHospitalSource</code></td></tr>
+    <tr><td><code>list_my_allergies()</code></td><td>Live SQL</td><td><span class="tag new">new query</span> reads <code>portal_patient_allergies</code> for the server-supplied patient ID. Also reads the no-known-allergies record. Empty with no record means "none recorded", never "no allergies".</td></tr>
+    <tr><td><code>search_my_records(query)</code></td><td>Vector DB, filtered by patient ID</td><td><span class="tag new">new</span> reuse <code>rag/embedder.py</code> and <code>vector_store.open_client</code></td></tr>
+    <tr><td><code>propose_book / propose_reschedule / propose_cancel</code><br><code>confirm(proposal_id)</code></td><td>Proposal saved in <code>conversations.state</code></td><td><span class="tag">existing</span> <code>issue_action</code> and <code>build_outcome</code> unchanged</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>File by file</h2>
+  <div class="tablewrap"><table>
+    <tr><th>File</th><th>Change</th></tr>
+    <tr><td><code>agent.py</code> <span class="tag new">new</span></td><td>The JSON loop with schema validation, one retry on malformed output, a 4-step cap, and a log line for every parse failure. Malformed output never triggers an action.</td></tr>
+    <tr><td><code>tools.py</code> <span class="tag new">new</span></td><td>Tool wrappers over <code>connector</code>, vector search and proposals. Every wrapper takes the patient ID from the server, never from the model.</td></tr>
+    <tr><td><code>llm.py</code> <span class="tag">light</span></td><td>No change with the JSON loop.</td></tr>
+    <tr><td><code>api.py</code> <span class="tag edit">edit</span></td><td>The rule chain in <code>send_message</code> becomes <code>run_agent</code>. Keep <code>REPLY_SYSTEM_PROMPT</code>, <code>parse_structured_reply</code>, language helpers and usage logging. Remove <code>no_data_for</code>, <code>connector_reply</code>, <code>recommend_reply</code>, <code>doctor_matches</code> and the local <code>pending_booking</code> branch.</td></tr>
+    <tr><td><code>portal_flow.py</code> <span class="tag edit">edit</span></td><td>Remove the parser and state machine (about 350 of 601 lines). Keep the wording tables, <code>issue_action</code> and <code>build_outcome</code>.</td></tr>
+    <tr><td><code>recommend.py</code>, <code>rag/knowledge_base.json</code> <span class="tag gone">removed</span></td><td>Unused once <code>recommend_reply</code> goes.</td></tr>
+    <tr><td>Assistant <code>portalBridge.js</code> <span class="tag edit">edit</span></td><td>Add <code>openReportImage(reportId)</code>, a copy of <code>openTokenPage</code> that sends <code>medical-assistant-open-report</code>. About 5 lines.</td></tr>
+    <tr><td>Assistant <code>EmbeddedMessage.jsx</code> <span class="tag edit">edit</span></td><td>Show the triage card and <code>DoctorCards</code> together. Add a <code>lab_report</code> card with the description and the View report image button.</td></tr>
+    <tr><td>Portal <code>PatientChat.jsx</code> <span class="tag edit">edit</span></td><td>Add one branch beside the token one: check origin, accept only a whole-number id above 0, call <code>writeHandoff()</code>, open <code>/patient/print/radiology-report?id=</code>. About 5 lines.</td></tr>
+    <tr><td>Portal lab backend <span class="tag edit">edit</span></td><td>Refuse to mark a report <code>ready</code> when <code>results</code>, <code>findings</code> and <code>impression</code> are all empty and it has no image.</td></tr>
+    <tr><td><code>ReportImage.jsx</code>, <code>useReportImages.js</code>, <code>RadiologyReportPage</code>, lab file routes</td><td>No change.</td></tr>
+    <tr><td><code>models/portal.py</code>, <code>db/migrations/v012_allergies.py</code> <span class="tag new">new</span></td><td><code>PortalPatientAllergy</code>, <code>PortalPatientAllergyStatus</code> and a migration that creates both tables on old databases.</td></tr>
+    <tr><td>Portal <code>routes/doctor.py</code> <span class="tag edit">edit</span></td><td>Four allergy routes plus <code>allergy-status</code>. <code>summary</code> adds <code>allergies</code> and <code>reports</code> to its response, built on each call. <code>get_lab</code> and <code>get_file</code> also allow a ready report of a related patient.</td></tr>
+    <tr><td>Assistant <code>summarizer/sources.py</code> <span class="tag edit">edit</span></td><td>Remove <code>scoped</code>, <code>prescription_scoped</code> and <code>report_scoped</code>. Select <code>report_no</code>. Read <code>portal_patient_allergies</code> and the status record. Stop selecting <code>portal_lab_report_files.data</code> and drop the <code>files</code> query.</td></tr>
+    <tr><td>Assistant <code>summarizer/markdown.py</code> <span class="tag edit">edit</span></td><td>Add an Allergies section (rows, or "No known allergies") and <code>report_no</code> in the reports table. Leave <code>_file_text</code> for the upload route.</td></tr>
+    <tr><td>Assistant <code>hospital_connector.py</code> <span class="tag edit">edit</span></td><td>Add <code>allergies(patient)</code> for <code>list_my_allergies</code>.</td></tr>
+    <tr><td>Portal <code>DoctorSummary.jsx</code> <span class="tag edit">edit</span></td><td>Allergies card renders the rows or the no-known-allergies confirmation, with an Edit allergies button. New Lab and radiology reports card with a View button per file. The old "starts with Not documented" test for allergies goes.</td></tr>
+    <tr><td><code>AllergyEditor.jsx</code> <span class="tag new">new</span></td><td>Add, edit and delete form, used on the summary card and on <code>DoctorPatientProfile.jsx</code>.</td></tr>
+    <tr><td><code>doctorPortalService.js</code>, <code>mockDoctorPortal.js</code>, <code>i18n/en.js</code>, <code>doctorUr.js</code> <span class="tag edit">edit</span></td><td>Allergy calls, mock data to match, labels, the "still preparing" text and the fixed image-only line in both languages. <code>LabReportModal.jsx</code> is reused for the popup and extended to preview PDFs in an embedded viewer from a blob URL.</td></tr>
+    <tr><td><code>services/medical_assistant_client.py</code>, <code>core/config.py</code> <span class="tag edit">edit</span></td><td><code>summarize_patient</code> reads its timeout from the new <code>SUMMARY_TIMEOUT_SECONDS</code> setting (default 300) instead of the fixed 120.</td></tr>
+    <tr><td>Tests</td><td>Add backend tests for the allergy routes and their <code>related()</code> check, the summary response, and the relaxed lab routes. Add frontend tests for the report card rules. <code>test_portal_flow.py</code>, <code>test_recommend.py</code>, <code>test_connector_chat.py</code> and parts of <code>test_send_message.py</code> test code that goes away. Rewrite them as tool and agent tests with a scripted fake model.</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <h2>Safeguards built in</h2>
+  <div class="cols">
+    <div class="panel"><h3>Confirmation</h3><p>The server checks that a proposal exists, belongs to this patient and conversation, matches the confirmation, has not expired and has not run. It is marked used before the portal action is issued, so it can run only once.</p></div>
+    <div class="panel"><h3>Medical wording</h3><p>Triage cards and doctor cards stay visually separate, and a doctor card says the specialty is a suggestion. Replies keep the stored report text apart from the assistant's explanation.</p></div>
+    <div class="panel"><h3>Logging</h3><p>Log JSON parse failures, retries, failed confirmations and tool errors, without writing patient text to the logs.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Things in the repo that shape the plan</h2>
+  <div class="find"><b>The model layer has no tool support today.</b><p><code>llm.py</code> sends plain messages and an optional <code>json_mode</code>. The JSON loop (the model returns <code>{"action":"tool",...}</code> or <code>{"action":"final",...}</code>) uses that, works on Groq and Ollama with one code path, and survives the Groq-to-Ollama fallback in <code>chat()</code>.</p></div>
+  <div class="find"><b>There is no doctor or patient vector index yet.</b><p><code>rag/vector_store.py</code> only indexes the knowledge base. The Postgres-to-vector sync is new work. Keep patient ID as metadata and filter on it in the server wrapper.</p></div>
+  <div class="find"><b>Doctor card taps already send machine-formatted text.</b><p><code>bookMessage</code> sends "Book {name} on {date} at {slot}", so the agent can resolve it reliably.</p></div>
+</section>
+
+<section>
+  <h2>Build order</h2>
+  <div>
+    <div class="phase"><div class="n">1</div><div><h3>Spike and flag</h3><ul><li>Run the JSON loop on 20 real messages against both <code>gpt-oss-120b</code> and <code>gemma3:4b</code>.</li><li>Add <code>AGENT_ENABLED</code> so the old chain stays available while you compare.</li><li>Add the portal check that blocks empty "ready" lab reports.</li></ul></div></div>
+    <div class="phase"><div class="n">2</div><div><h3>Read-only agent</h3><ul><li><code>agent.py</code>, <code>tools.py</code>: doctors, slots, hospital info, my appointments.</li><li>Server guards, doctor cards under the triage card, and the <code>EmbeddedMessage.jsx</code> change.</li></ul></div></div>
+    <div class="phase"><div class="n">3</div><div><h3>Booking tools</h3><ul><li>Proposals in state, one-time <code>confirm</code>, link to <code>issue_action</code>.</li><li>Re-run <code>e2e/assistant_booking_check.py</code>.</li></ul></div></div>
+    <div class="phase"><div class="n">4</div><div><h3>Allergies and the doctor summary</h3><ul><li>Table and migration, doctor allergy routes, <code>AllergyEditor</code>, and the summary changes: whole history, allergy rows, report cards.</li><li>Relax the doctor lab routes for ready reports of related patients, with tests for both sides of that check.</li></ul></div></div>
+    <div class="phase"><div class="n">5</div><div><h3>Records and report image</h3><ul><li>Lab, prescription and allergy tools on live SQL, the <code>lab_report</code> card, and the two small bridge edits.</li></ul></div></div>
+    <div class="phase"><div class="n">6</div><div><h3>Vector sync, then remove the old chain</h3><ul><li>The sync job and <code>search_my_records</code>.</li><li>Delete the unused modules and tests once the flag has been on without problems.</li></ul></div></div>
+  </div>
+</section>
+
+<section>
+  <h2>Decided and still open</h2>
+  <div class="cols">
+    <div class="panel new"><h3>Decided</h3>
+      <ul>
+        <li>JSON loop first, no native Groq tools.</li>
+        <li>Doctor cards appear with the triage card.</li>
+        <li>Typed "yes" and a fixed confirm message both work, and the server verifies the proposal.</li>
+        <li>No PDF reading and no OCR in the agent. Image reports use the description, and the image opens in the portal.</li>
+        <li>The clinical summarizer stays in the Doctor Portal and is not an agent tool.</li>
+        <li>Doctors add, edit and delete allergies, and can record "no known allergies". The summary and the agent both read them.</li>
+        <li>The summary covers the patient's whole history. <code>appointment_id</code> only identifies where the doctor came from, and access stays limited to related doctors.</li>
+        <li>Lab files stay in the summary under the same three lab rules, open in a same-page preview popup (no download link), and are never sent to the model.</li>
+        <li>Summary timeout is 300 seconds, configurable.</li>
+      </ul>
+    </div>
+    <div class="panel"><h3>Still open</h3>
+      <ul>
+        <li>Nothing open on the summary or allergies.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+</main>
+
+</body></html>

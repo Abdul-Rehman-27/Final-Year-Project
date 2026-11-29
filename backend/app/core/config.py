@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -12,6 +13,8 @@ class Settings(BaseSettings):
     MEDICAL_ASSISTANT_URL: str = "http://localhost:8010"
     MEDICAL_ASSISTANT_API_KEY: str = ""
     GROQ_MONTHLY_TOKEN_LIMIT: int = 0
+    # How long the portal waits for the assistant's patient summary. Bounded so a bad value cannot disable the limit.
+    SUMMARY_TIMEOUT_SECONDS: int = Field(300, ge=30, le=600)
 
     SEED_ADMIN_EMAIL: str = "harooonijaz123@gmail.com"
     SEED_ADMIN_PASSWORD: str = "Admin@12345"

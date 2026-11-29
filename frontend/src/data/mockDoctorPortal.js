@@ -185,3 +185,18 @@ export const mockDoctorPortalService={
    return {...clone(record),doctor:{name:doctor().full_name,department:doctor().department||null},patient:{name:person.full_name,age:person.age??null,gender:person.gender??null},appointment:{id:a.id,booking_no:a.booking_no,starts_at:a.starts_at,token_no:a.token_no??null,room_label:a.room_label||""}};
  }
 };
+
+// Phase 4 mock: allergies with soft delete, audit trail, report cards. Mirrors the portal rules (reason >= 5 chars, 409 when rows exist).
+const allergyState={};
+const alState=(pid)=>{if(!hasDoctorRelationship(pid))error("NOT_FOUND",404);return allergyState[pid]??=({rows:[],status:null,history:[],next:1});};
+const alLog=(st,action,extra)=>st.history.push({id:st.history.length+1,action,changed_by_name:doctor().full_name,changed_by_doctor_id:doctor().id,changed_at:new Date().toISOString(),reason:null,...extra});
+const alRow=(r)=>({id:r.id,substance:r.substance,reaction:r.reaction,severity:r.severity,note:r.note,last_changed_by_name:r.updated_by||r.created_by,last_changed_at:r.updated_at||r.created_at});
+Object.assign(mockDoctorPortalService,{
+ async getAllergies(id){await delay();const st=alState(id);const items=st.rows.filter(r=>!r.deleted).map(alRow);return clone({items,no_known_allergies:!!st.status&&!items.length,status:st.status});},
+ async addAllergy(id,b){await delay();const st=alState(id);if(!String(b.substance||"").trim())error("VALIDATION_ERROR",422);if(st.status){st.status=null;alLog(st,"no_known_allergies_cleared",{});}const r={id:st.next++,substance:b.substance.trim(),reaction:b.reaction||"",severity:b.severity||"",note:b.note||"",created_by:doctor().full_name,created_at:new Date().toISOString()};st.rows.push(r);alLog(st,"created",{allergy_id:r.id,details:{substance:r.substance}});return clone(alRow(r));},
+ async updateAllergy(id,aid,b){await delay();const st=alState(id);const r=st.rows.find(x=>x.id===Number(aid)&&!x.deleted);if(!r)error("NOT_FOUND",404);const changes=[];for(const k of["substance","reaction","severity","note"])if(k in b&&String(b[k]).trim()!==r[k]){changes.push({field:k,from:r[k],to:String(b[k]).trim()});r[k]=String(b[k]).trim();}if(changes.length){r.updated_by=doctor().full_name;r.updated_at=new Date().toISOString();alLog(st,"edited",{allergy_id:r.id,changes});}return clone(alRow(r));},
+ async deleteAllergy(id,aid,reason){await delay();const st=alState(id);const r=st.rows.find(x=>x.id===Number(aid)&&!x.deleted);if(!r)error("NOT_FOUND",404);if(typeof reason!=="string"||reason.trim().length<5)error("REASON_REQUIRED",422);r.deleted=true;alLog(st,"deleted",{allergy_id:r.id,deleted:true,reason:reason.trim(),details:{substance:r.substance}});return null;},
+ async setAllergyStatus(id,flag){await delay();const st=alState(id);if(typeof flag!=="boolean")error("VALIDATION_ERROR",422);if(flag&&st.rows.some(r=>!r.deleted))error("ALLERGIES_EXIST",409);if(flag&&!st.status){st.status={confirmed_by_name:doctor().full_name,confirmed_at:new Date().toISOString()};alLog(st,"no_known_allergies_set",{});}if(!flag&&st.status){st.status=null;alLog(st,"no_known_allergies_cleared",{});}return mockDoctorPortalService.getAllergies(id);},
+ async getAllergyHistory(id){await delay();return clone({items:[...alState(id).history].reverse()});},
+ async getReportCards(id){await delay();alState(id);return clone({items:reports.filter(r=>String(r.patient_id)===String(id)&&r.status==="ready").map(r=>({id:r.id,report_no:r.report_no,test_name:r.test_name,kind:r.kind,results:r.results||[],findings:r.findings||"",impression:r.impression||"",comments:r.comments||"",reported_by_name:r.reported_by_name||null,files:(r.files||[]).map(f=>({id:f.id,kind:f.kind||"image",caption:f.caption||f.name||""}))}))});},
+});

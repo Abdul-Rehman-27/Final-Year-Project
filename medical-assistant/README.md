@@ -92,6 +92,9 @@ The chat service exposes chat, doctor and patient-record integrations, and healt
 
 ## Chat and appointment behavior
 
+> **Phase 6b (29 Nov 2026):** the rule chain described in this section was removed. Every chat turn now goes through the agent (`app/agent.py`, `app/tools.py`); `AGENT_ENABLED=false` is triage-only mode. The text below describes the behaviour the patient sees; the wording of the typed-booking parser ("book at once without yes") is superseded: the agent proposes, the patient replies yes, and the portal books.
+
+
 Medical questions and symptom descriptions go to the medical assistant model. Replies are returned as plain text in `answer` and may also include a `structured` object for rendering symptoms, a short condition description, possible causes, quick tips, and an emergency level. Greetings, nonsense, and off-topic prompts receive a short polite text reply. Replies follow English, Urdu, or Roman Urdu based on the patient's message.
 
 Appointment and doctor availability requests use the doctors table. A booking request proposes an available slot and asks for confirmation; the appointment is created only after the patient confirms. Patient-specific report or prescription questions use records added through the patient-record integration. The project starts with no doctor schedules or patient records, so these must be provided before those data-backed requests can return relevant information.
@@ -193,12 +196,18 @@ Clients send the selected key in the `X-API-Key` header. Supported scopes are `c
 
 
 ## Hospital connector (step 3)
+
+> **Phase 6b (29 Nov 2026):** the rule chain described in this section was removed. Every chat turn now goes through the agent (`app/agent.py`, `app/tools.py`); `AGENT_ENABLED=false` is triage-only mode. The text below describes the behaviour the patient sees; the wording of the typed-booking parser ("book at once without yes") is superseded: the agent proposes, the patient replies yes, and the portal books.
+
 - `app/hospital_connector.py` reads doctors, free slots and hospital info from the CityHospital database by SQL (read-only). Set `HOSPITAL_DATABASE_URL` (or `SUMMARIZER_DATABASE_URL`) in `medical-assistant/.env`. Leave it empty to turn the connector off: the old flow is then used unchanged.
 - Slot rules are copied from the portal (`backend/app/services/availability.py`, `patient_portal.py`). Change both places if the portal rules change.
 - Doctor / availability and hospital-info questions return `structured.type` `doctors` or `hospital`; the embedded chat draws them as cards. "Book now" and slot chips are disabled unless the portal bridge is on (step 4).
 - The assistant's own local booking (`/integrations/doctors`, "yes" to confirm) is unchanged.
 
 ## Book / change / cancel in the chat (step 4)
+
+> **Phase 6b (29 Nov 2026):** the rule chain described in this section was removed. Every chat turn now goes through the agent (`app/agent.py`, `app/tools.py`); `AGENT_ENABLED=false` is triage-only mode. The text below describes the behaviour the patient sees; the wording of the typed-booking parser ("book at once without yes") is superseded: the agent proposes, the patient replies yes, and the portal books.
+
 The portal does every real write; the assistant only talks and relays.
 1. The patient types a request. Booking needs a doctor NAME (e.g. "Book Dr. Sana Malik on 2026-11-30 at 10:30", or tap a slot chip, which sends exactly that sentence). A specialty alone still shows doctor cards. "Cancel my appointment" / "reschedule my appointment" list the patient's own editable appointments and ask which one (reschedule keeps the same doctor).
 2. The chat shows doctor, date, time and asks yes / no. Nothing is sent anywhere before "yes".
@@ -208,6 +217,18 @@ The portal does every real write; the assistant only talks and relays.
 - Safety: an `action_id` can be answered once; unknown ids get 409; the assistant never sees or chooses a patient id for a write; a conversation re-opened from history never re-sends an action; if the portal does not answer within 30 s the chat says to check "My appointments" before trying again.
 - Urdu / Roman Urdu wording in `app/portal_flow.py` (`TEXT`) is a draft: please have a native speaker review it.
 
+## Patient records in the chat (phase 5)
+With the agent on, the portal bridge present and the hospital database configured, the assistant can show the patient's own lab and radiology reports, prescriptions and allergies. The patient id comes from the portal, never from the model. The text is built from database rows in `app/records.py`: reports are shown with their report number (only `ready` reports; stored text, or a fixed "image only" line plus a View report image button, or "nothing to show yet"), prescriptions with their prescription number, allergies from the current rows ("no known allergies, recorded by Dr X" or "not recorded", never "you have no allergies"). Report images are never described by the model. File bytes, allergy history and deletion reasons are never read. The button asks the portal page to open `/patient/print/radiology-report?id=`; the portal checks ownership.
+
 ## Retrieval: multilingual-e5 + ChromaDB
 
 Knowledge-base retrieval (`app/rag/retrieve.py`) uses `intfloat/multilingual-e5-small` embeddings and a persistent ChromaDB index, with the previous keyword matching kept as a logged runtime fallback. Setup, the indexing command, calibration and verification status are in [RAG_SETUP.md](RAG_SETUP.md).
+
+## Record search by meaning (phase 6)
+
+Phase 6b also removed `recommend.py`; the knowledge base (`rag/retrieve.py`, `knowledge_base.json`) is kept, unused by the chat for now, until you decide whether to delete it (plan section 3, Phase 6).
+Off by default (`RECORD_SEARCH_ENABLED=false`). When on, with the agent on and the portal bridge present, two more tools exist: `search_my_records(query)` (the patient's own READY lab/radiology reports and prescriptions) and `search_doctors(query)` (public doctor directory). They are for vague descriptions only ("the report about my chest"). Exact numbers, ids and names (LAB-/RAD-/RX- numbers, booking numbers, a doctor's name) never reach the vector store; they use `list_my_lab_reports`, `get_lab_report`, `list_my_prescriptions` and `find_doctors`.
+
+Isolation (all enforced in code and covered by `tests/test_record_search.py`): the patient filter is the server's verified patient number and an empty one is refused before any query; a patient id written by the model is dropped; the store returns ids and scores only (no record text is stored in Chroma); every hit is re-read from the hospital database and dropped unless it still belongs to the patient and is still visible (report `ready`, prescription present); the text shown comes from those database rows; patient records and the doctor directory are separate collections; allergies are never indexed (read live from SQL); logs hold counts only.
+
+Index: `python -m app.record_sync` (both collections), `--patient N`, `--records`, `--doctors`, `--check`. Run it after deploy and on a schedule; vectors for deleted, hidden or no-longer-ready records are removed, and the per-hit database check covers the time in between. A record created after the last sync is simply not found by search (the exact-id tools still show it).

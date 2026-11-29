@@ -15,7 +15,7 @@ from app.models.portal import (PortalAppointment, PortalDoctorSchedule, PortalHo
 from app.models.user import User
 from app.services import availability as av
 from app.services.portal_core import as_utc, utcnow, local_day, iso, age_on, build_queue, assign_token
-from app.services.medical_assistant_client import summarize_text, MedicalAssistantError
+from app.services.medical_assistant_client import summarize_text, MedicalAssistantError, SummaryTimeoutError
 
 class DoctorRoute(APIRoute):
     def get_route_handler(self):
@@ -262,16 +262,22 @@ async def create_lab(request:Request,db:Session=Depends(get_db),user:User=Depend
         a=get_appt(db,user.id,aid)
         if a.patient_id!=pid:fail(404,"NOT_FOUND")
     r=PortalLabReport(test_id=tid,test_name=test.name,kind=test.kind,patient_id=pid,requested_by_doctor_id=user.id,appointment_id=aid,status="requested",notes=notes);db.add(r);db.flush();r.report_no=("LAB-" if test.kind=="lab" else "RAD-")+str(1000+r.id);db.commit();return lab_detail(db,r)
+def readable_report(db,user,report_id):
+    """A report the doctor requested, OR a READY report of a patient related to the doctor. Otherwise None (404)."""
+    r=db.get(PortalLabReport,report_id)
+    if not r:return None
+    if r.requested_by_doctor_id==user.id:return r
+    return r if r.status=="ready" and related(db,user.id,r.patient_id) else None
 @router.get("/lab-reports/{report_id}")
 def get_lab(report_id:int,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
-    r=db.scalar(select(PortalLabReport).where(PortalLabReport.id==report_id,PortalLabReport.requested_by_doctor_id==user.id))
+    r=readable_report(db,user,report_id)
     if not r:fail(404,"NOT_FOUND")
     return lab_detail(db,r)
 @router.get("/lab-reports/{report_id}/files/{file_id}")
 def get_file(report_id:int,file_id:int,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
-    r=db.scalar(select(PortalLabReport).where(PortalLabReport.id==report_id,PortalLabReport.requested_by_doctor_id==user.id));f=db.get(PortalLabReportFile,file_id)
+    r=readable_report(db,user,report_id);f=db.get(PortalLabReportFile,file_id)
     if not r or not f or f.report_id!=r.id:fail(404,"NOT_FOUND")
-    return Response(content=f.data,media_type=f.content_type)
+    return Response(content=f.data,media_type=f.content_type,headers={"Content-Disposition":"inline"})   # inline so a PDF can be previewed in the popup
 
 SUMMARY_KEYS=("patient_overview","chief_complaint","medical_history","surgical_history","medications","allergies","family_history","social_history","vitals_and_results","assessment_and_plan")
 @router.post("/patients/{patient_id}/summary")
@@ -280,6 +286,7 @@ async def summary(patient_id:int,appointment_id:int|None=None,db:Session=Depends
     if not related(db,user.id,patient_id):fail(404,"NOT_FOUND")
     if appointment_id is not None and not db.scalar(select(PortalAppointment).where(PortalAppointment.id==appointment_id,PortalAppointment.doctor_id==user.id,PortalAppointment.patient_id==patient_id)):fail(404,"NOT_FOUND")
     try:remote=await summarize_patient(str(patient_id),str(user.id),str(appointment_id) if appointment_id is not None else None)
+    except SummaryTimeoutError:fail(504,"SUMMARY_TIMEOUT")
     except MedicalAssistantError:fail(503,"SUMMARY_UNAVAILABLE")
     digest=str(remote["id"]);old=db.scalar(select(PortalClinicalSummary).where(PortalClinicalSummary.doctor_id==user.id,PortalClinicalSummary.patient_id==patient_id,PortalClinicalSummary.appointment_id==appointment_id,PortalClinicalSummary.source_hash==digest))
     if old:return {"id":old.id,"created_at":iso(old.created_at),"cached":True,"fields":old.fields}

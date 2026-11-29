@@ -6,7 +6,7 @@ import { useAuth } from "../../context/AuthContext.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { patientPortalService } from "../../services/patientPortalService.js";
 import { writeHandoff } from "../../services/session.js";
-import { ACTION_REQUEST, parseActionRequest, rejectedAction, runAction } from "../../utils/assistantBridge.js";
+import { ACTION_REQUEST, parseActionRequest, parseOpenReport, rejectedAction, reportImagePath, runAction } from "../../utils/assistantBridge.js";
 
 // Embed the existing Medical Assistant app and share the signed-in patient session.
 // The page title and subtitle belong to the portal; the iframe draws only the history and chat cards.
@@ -59,6 +59,12 @@ export default function PatientChat() {
       if (event.data?.type === "medical-assistant-open-token" && Number.isInteger(event.data.appointmentId) && event.data.appointmentId > 0) {
         writeHandoff();
         window.open(`/patient/print/token?id=${event.data.appointmentId}`, "_blank", "noopener");
+      }
+      // Phase 5: the chat's "View report image" button. Same origin and source checks as above (this handler returns early otherwise); only a whole-number id above 0 is used.
+      const reportId = parseOpenReport(event.data);
+      if (reportId) {
+        writeHandoff();
+        window.open(reportImagePath(reportId), "_blank", "noopener");
       }
       if (event.data?.type === "cityhospital-logout") {
         logout();

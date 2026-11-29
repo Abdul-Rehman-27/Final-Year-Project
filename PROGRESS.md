@@ -156,3 +156,13 @@ Update the e2e scripts; show the "same-doctor limit" hint on the Appointments sc
 - Replaced text matching in `medical-assistant/backend/app/rag/retrieve.py` with e5 embeddings + ChromaDB; the old keyword matcher stays as a logged runtime fallback. New: `rag/embedder.py`, `rag/vector_store.py`, `rag/index.py` (`python -m app.rag.index`), `rag/probe.py`. `recommend.py`, `knowledge_base.json`, API, doctor lookup, frontend, booking and admin untouched.
 - Tests: assistant backend 49 original pass + 21 new plumbing tests pass; 19 real-model tests skip until the model is installed.
 - NOT VERIFIED: semantic retrieval with the genuine model (English/Urdu/Roman Urdu) and the score calibration (`RAG_SCORE_FLOOR`/`RAG_SCORE_CEIL` defaults are a guess). See `medical-assistant/RAG_SETUP.md`.
+
+## Agent plan: Phase 5 (29 Nov 2026, fifth chat)
+Done and tested: patient records in the chat (lab / radiology reports with the three lab rules, prescriptions with their numbers, allergies), `lab_report` card with a View report image button, portal bridge message `medical-assistant-open-report`. Phase 4 test failures fixed and the Edit allergies button added. Details in `BACKEND_HANDOFF.md` ("FIFTH CHAT").
+
+## Agent plan: Phase 6, part 1 (record search with isolation) (29 Nov 2026, sixth chat)
+Details in `BACKEND_HANDOFF.md` ("SIXTH CHAT"). New: `app/rag/records_store.py`, `app/record_search.py`, `app/record_sync.py`, tools `search_my_records` and `search_doctors` (off by default, `RECORD_SEARCH_ENABLED`), connector `searchable_records` / `verify_records`, 48 tests in `tests/test_record_search.py`. NOT done: removing the old rule chain (the plan requires a clean full run with the agent on first).
+
+
+## Agent plan: Phase 6b (remove the old chain) (29 Nov 2026, seventh chat)
+Done. The old rule chain, `recommend.py` and the `portal_flow` parser are gone; `AGENT_ENABLED` defaults to true (false = triage-only). The two real-Groq spike failures were handled (see `BACKEND_HANDOFF.md`, "SEVENTH CHAT"). Assistant suite 253 pass. The real Groq spike re-run, live e2e and the Urdu review are still open.

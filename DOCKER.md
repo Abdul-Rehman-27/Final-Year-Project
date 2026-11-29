@@ -26,6 +26,8 @@ Open **http://localhost:5173**.
 ## Configuration
 
 Secrets go in `backend/.env` (never commit it): `SECRET_KEY`, `GROQ_API_KEY`, `SMTP_*` for password-reset email, `SEED_*` for the first admin/doctor.
+
+Assistant agent settings (all optional, in the root `.env`): `AGENT_ENABLED` (default `true` since phase 6b; `false` = triage-only mode: one model call, no tools, so no doctors, hospital facts, records or booking), `AGENT_MAX_STEPS` (default 4, allowed 1-8), `AGENT_PROPOSAL_TTL_SECONDS` (default 600; used from the booking phase).
 You do **not** need to set database addresses there. `docker-compose.yml` sets them for the containers.
 
 The Ollama fallback model is optional. It must run on the host computer (`ollama serve`, listening on all interfaces: `OLLAMA_HOST=0.0.0.0`).
@@ -41,3 +43,7 @@ docker compose down -v              # stop and DELETE the databases
 If you already ran this project with an older compose file, run `docker compose down -v` once so the database volume is recreated with both databases. (The `api` container also creates a missing `medical_assistant` database on startup.)
 
 If you open the app from another computer, set `VITE_API_URL` and `VITE_MEDICAL_ASSISTANT_FRONTEND_URL` (see `.env.example`) to that computer's address and rebuild.
+
+Summary timeouts (optional, root `.env`): `SUMMARY_TIMEOUT_SECONDS` (portal wait, default 300, allowed 30-600) and `SUMMARIZER_DEADLINE_SECONDS` (assistant stops the whole summary here, default 270, allowed 30-590). Keep the deadline below the portal wait. A deadline hit returns HTTP 504 and the doctor page shows a timeout message with Retry.
+
+Record search (optional, root `.env`, phase 6): `RECORD_SEARCH_ENABLED` (default `false`), `RECORD_SEARCH_MAX_RESULTS` (1-10, default 5), `RECORD_SEARCH_MIN_SCORE` (0-1, default 0). Turning it on needs the e5 model and an index: run `python -m app.record_sync` inside the assistant container after the first start and then on a schedule.

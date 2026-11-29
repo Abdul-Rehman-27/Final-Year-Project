@@ -59,3 +59,16 @@ export function rejectedAction(data) {
   const requestId = typeof data?.requestId === "string" ? data.requestId.slice(0, 64) : "";
   return requestId ? { type: ACTION_RESULT, requestId, ok: false, code: "VALIDATION_ERROR" } : null;
 }
+
+// Phase 5: the chat's "View report image" button. The frame only asks; this page opens the report page with the patient's own session
+// (writeHandoff), and the portal's own report route checks that the report belongs to the signed-in patient.
+export const OPEN_REPORT = "medical-assistant-open-report";
+
+/** The report id from an open-report message, or null unless it is a whole number above 0. No other field is read. */
+export function parseOpenReport(data) {
+  if (!data || data.type !== OPEN_REPORT) return null;
+  return Number.isInteger(data.reportId) && data.reportId > 0 ? data.reportId : null;
+}
+
+/** Where the report image page lives for a checked id. */
+export const reportImagePath = (reportId) => `/patient/print/radiology-report?id=${reportId}`;

@@ -17,3 +17,5 @@ api_router.include_router(doctor_scheduling.router)
 api_router.include_router(patient_changes.router)
 api_router.include_router(doctor_followups.router)
 api_router.include_router(patient_followups.router)
+from app.api.v1.routes import doctor_allergies
+api_router.include_router(doctor_allergies.router)

@@ -17,7 +17,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from app import recommend
 from app.rag import embedder as embedder_module
 from app.rag import retrieve, vector_store
 from rag_test_embedder import BrokenEmbedder, StandInEmbedder
@@ -274,24 +273,22 @@ def test_e5_embedder_uses_official_model_id_prefixes_and_local_only_by_default(m
     assert seen["name"] == "/models/e5" and seen["local_only"] is False
 
 
-# ---------------------------------------------------------------- recommend.py is unchanged and works on the vector path
+# ---------------------------------------------------------------- the knowledge base stays available on the vector path (recommend.py was removed in phase 6b)
+CONFIDENT = 0.3   # the old recommend.py threshold for "confident"; kept here so the score calibration is still tested
 
 
-def test_recommend_pipeline_runs_on_the_vector_path(rag):
-    async def model_says_hypertension(messages, **_kw):
-        return {"text": '{"condition": "Hypertension", "specialty": "Cardiology"}'}
-
-    result = asyncio.run(recommend.recommend_specialty("my blood pressure is high", model_says_hypertension, {}))
-    assert result["source"] == "rag" and result["specialty"] == "Cardiology"
-    assert any(call for call in rag.query_calls)  # the condition name went through the embedder and ChromaDB
+def test_condition_names_go_through_the_embedder_and_chromadb(rag):
+    hits = retrieve.retrieve("Hypertension")
+    assert hits and hits[0]["entry"]["specialty"]
+    assert any(call for call in rag.query_calls)  # the query went through the embedder and ChromaDB
 
 
 def test_non_medical_text_scores_below_the_confidence_threshold(rag, monkeypatch):
     # The stand-in's cosines live in a different range than e5's, so its calibration is set explicitly here (plumbing test only).
     monkeypatch.setenv("RAG_SCORE_FLOOR", "0.30")
     monkeypatch.setenv("RAG_SCORE_CEIL", "0.50")
-    assert not recommend.has_symptom_content("zzzz qqqq xxxx")
-    assert recommend.has_symptom_content("chest pain")
+    assert not any(hit["score"] >= CONFIDENT for hit in retrieve.retrieve("zzzz qqqq xxxx"))
+    assert any(hit["score"] >= CONFIDENT for hit in retrieve.retrieve("chest pain"))
 
 
 def test_score_rescale_is_configurable_and_clamped(monkeypatch):

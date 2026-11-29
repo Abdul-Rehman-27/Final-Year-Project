@@ -53,6 +53,18 @@ services:
       # Optional local fallback model: Ollama running on the host machine
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:4b}
+      # Medical Assistant agent (see MEDICAL_ASSISTANT_AGENT_IMPLEMENTATION_PLAN.md). Off by default: the existing chat stays in use.
+      AGENT_ENABLED: ${AGENT_ENABLED:-true}
+      AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-4}
+      # Patient summary timeouts (seconds): the assistant stops at SUMMARIZER_DEADLINE_SECONDS, the portal waits SUMMARY_TIMEOUT_SECONDS.
+      # Keep the deadline below the portal wait.
+      SUMMARY_TIMEOUT_SECONDS: ${SUMMARY_TIMEOUT_SECONDS:-300}
+      SUMMARIZER_DEADLINE_SECONDS: ${SUMMARIZER_DEADLINE_SECONDS:-270}
+      AGENT_PROPOSAL_TTL_SECONDS: ${AGENT_PROPOSAL_TTL_SECONDS:-600}
+      # Phase 6 record search (off by default; needs the e5 model and an index built with `python -m app.record_sync`)
+      RECORD_SEARCH_ENABLED: ${RECORD_SEARCH_ENABLED:-false}
+      RECORD_SEARCH_MAX_RESULTS: ${RECORD_SEARCH_MAX_RESULTS:-5}
+      RECORD_SEARCH_MIN_SCORE: ${RECORD_SEARCH_MIN_SCORE:-0}
     # RAG model cache + ChromaDB index persist here (build them once: see RAG_SETUP.md, "Docker")
     volumes:
       - rag_data:/app/medical-assistant/backend/data

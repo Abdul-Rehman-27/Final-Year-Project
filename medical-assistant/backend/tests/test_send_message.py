@@ -16,10 +16,13 @@ NO_DATA_TEXTS = {api.no_data_message("english"), api.no_data_message("urdu"), ap
 calls = []
 
 
-async def fake_chat(messages, max_tokens=700, json_mode=False, **_options):  # NEW: route also passes provider/model options
-    # Stand-in for the real model. It records what the model was sent.
+AGENT_ANSWER = '{"action": "final", "reply": {"type": "message", "message": "MODEL ANSWER"}}'
+
+
+async def fake_chat(messages, max_tokens=700, json_mode=False, **_options):  # route also passes provider/model options
+    # Stand-in for the real model (phase 6b: it speaks the agent protocol). It records what the model was sent.
     calls.append({"messages": messages, "max_tokens": max_tokens})
-    return {"text": "MODEL ANSWER", "usage": {}, "provider": "fake", "model": "fake"}
+    return {"text": AGENT_ANSWER, "usage": {}, "provider": "fake", "model": "fake"}
 
 
 api.chat = fake_chat
@@ -46,8 +49,9 @@ def test_symptom_messages_reach_the_model():
             calls.clear()
             answer = send(client, new_conversation(client), text)["answer"]
             assert answer == "MODEL ANSWER", text[:40]
-            assert len(calls) == 1
-            assert calls[0]["max_tokens"] == 2000
+            agent_calls = [c for c in calls if c["messages"][0]["content"].startswith("You are the decision layer")]
+            assert len(agent_calls) == 1          # "Doctor, ..." only addresses the assistant: no hospital-data re-ask
+            assert agent_calls[0]["max_tokens"] == 2000
 
 
 def test_history_is_oldest_first_and_skips_canned_replies():
@@ -60,7 +64,8 @@ def test_history_is_oldest_first_and_skips_canned_replies():
         calls.clear()
         send(client, conversation_id, ROMAN_CHILD)
         # NEW: the route appends system notes (language, reply_to) after the history; only chat turns are checked here.
-        history = [item for item in calls[0]["messages"][2:] if item["role"] != "system"]
+        main = [c for c in calls if c["messages"][0]["content"].startswith("You are the decision layer")][0]
+        history = [item for item in main["messages"][2:] if item["role"] != "system"]
         assert history[0]["content"] == "hye"
         assert history[-1]["content"] == ROMAN_CHILD
         assert all(item["content"] != api.NO_DATA for item in history)
@@ -80,18 +85,33 @@ def test_empty_model_reply_is_not_the_no_data_message():
         api.chat = fake_chat
 
 
-def test_booking_and_availability_use_the_data_path():
-    with TestClient(app) as client:
-        calls.clear()
-        answer = send(client, new_conversation(client), "Book an appointment for me with a cardiologist")["answer"]
-        assert answer in NO_DATA_TEXTS  # no doctors are stored in the test database
-        answer = send(client, new_conversation(client), "Is Dr Ayesha Khan available tomorrow?")["answer"]
-        assert answer in NO_DATA_TEXTS
-        answer = send(client, new_conversation(client), "Has my report arrived?")["answer"]
-        assert answer in NO_DATA_TEXTS
-        assert calls == []  # the model was never called for these
+def test_standalone_doctor_questions_use_the_local_doctors_through_the_agent():
+    """No hospital connection: the agent still works with the local doctors table (read-only). Nothing is booked."""
+    script = iter(['{"action": "tool", "tool": "find_doctors", "args": {"specialty": "Cardiology"}}',
+                   '{"action": "final", "reply": {"type": "message", "message": "Here are the doctors."}}'])
 
-        # With a doctor stored, the same question gets a real answer.
-        client.post("/api/v1/integrations/doctors", json={"id": "d1", "name": "Dr. Ayesha Khan", "specialty": "Cardiology", "hospital": "City Hospital", "availability": ["2026-11-02 10:00"]})
-        answer = send(client, new_conversation(client), "Is Dr Ayesha Khan available tomorrow?")["answer"]
-        assert "2026-11-02 10:00" in answer
+    async def scripted(messages, max_tokens=700, json_mode=False, **_options):
+        calls.append({"messages": messages, "max_tokens": max_tokens})
+        return {"text": next(script), "usage": {}, "provider": "fake", "model": "fake"}
+
+    api.chat = scripted
+    try:
+        with TestClient(app) as client:
+            client.post("/api/v1/integrations/doctors", json={"id": "d1", "name": "Dr. Ayesha Khan", "specialty": "Cardiology", "hospital": "City Hospital", "availability": ["2026-11-02 10:00"]})
+            reply = send(client, new_conversation(client), "Is there a cardiologist?")
+        assert reply["structured"]["type"] == "doctors" and reply["structured"]["doctors"][0]["name"] == "Dr. Ayesha Khan"
+        assert reply["structured"]["booking_enabled"] is False
+    finally:
+        api.chat = fake_chat
+
+
+def test_the_old_local_test_booking_is_gone():
+    with TestClient(app) as client:
+        conversation_id = new_conversation(client)
+        with api.db.connect() as conn:       # a stale pending booking from an old chat must not be acted on
+            conn.execute("UPDATE conversations SET state=? WHERE id=?", ('{"pending_booking": {"doctor_id": "d1", "doctor": "Dr X", "hospital": "H", "slot": "s", "language": "english"}}', conversation_id))
+        answer = send(client, conversation_id, "yes")
+        assert "booked" not in answer["answer"].lower()
+        with api.db.connect() as conn:
+            assert conn.execute("SELECT COUNT(*) AS n FROM appointments").fetchone()["n"] == 0
+            assert "pending_booking" not in conn.execute("SELECT state FROM conversations WHERE id=?", (conversation_id,)).fetchone()["state"]

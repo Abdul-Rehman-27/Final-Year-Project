@@ -6,41 +6,24 @@ import logging
 import re
 import time
 import uuid
-from datetime import timedelta
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from pypdf import PdfReader
 
 from app import db
 from app.core import settings
-from app import portal_flow, recommend
-from app.hospital_connector import KARACHI, HospitalConnector
+from app import agent as agent_loop, portal_flow, proposals, record_search, tools as agent_tools
+from app.hospital_connector import HospitalConnector
 from app.llm import chat, connectivity
 from app.security import require_scope
-from app.summarizer.pipeline import markdown_hash, summarize_records
+from app.summarizer.pipeline import SummaryTimeout, markdown_hash, summarize_records
 from app.summarizer.sources import CityHospitalSource
 
 router = APIRouter(prefix="/api/v1")
 logger = logging.getLogger(__name__)
 NO_DATA = "I couldn't find that information in the connected records. Please check with the hospital team or connect the relevant data source."
 SUMMARY_FIELDS = ["patient_overview", "chief_complaint", "medical_history", "surgical_history", "medications", "allergies", "family_history", "social_history", "vitals_and_results", "assessment_and_plan"]
-PATIENT_RECORD_TERMS = ("report", "prescription", "arrived", "status", "رپورٹ", "نسخہ", "پرچی")
-APPOINTMENT_TERMS = ("appointment", "appointments", "slot", "slots", "book", "schedule", "اپائنٹمنٹ")
-AVAILABILITY_TERMS = ("available", "availability", "دستیاب", "موجود")
-# Words that, together with "doctor", mean the patient is looking for a doctor.
-# Common words like "who", "which" and "for" are NOT here because they appear in normal symptom messages.
-DOCTOR_WORDS = ("doctor", "doctors", "ڈاکٹر")
-DOCTOR_LOOKUP_WORDS = AVAILABILITY_TERMS + ("specialist", "find", "show", "کون", "کس")
-# If a message has these words it is describing a health problem, so it goes to the LLM
-# unless the patient also clearly asks for an appointment or availability.
-SYMPTOM_TERMS = (
-    "fever", "pain", "ache", "headache", "cough", "cold", "thirsty", "thirst", "vomiting", "nausea", "dizzy", "rash",
-    "swelling", "bleeding", "tired", "fatigue", "breath", "blurry", "symptoms", "throat", "ear", "diabetes", "sugar",
-    "bukhar", "dard", "khansi", "gala", "kaan", "naak", "pyas", "ulti", "chakkar", "thakan",
-    "بخار", "درد", "کھانسی", "گلے", "کان", "ناک", "پیاس", "تھکن", "چکر", "الٹی", "سانس", "زخم",
-)
 NO_REPLY_MESSAGE = "I couldn't generate a reply just now. Please try sending your message again."
 MODEL_DOWN_MESSAGE = "I can't reach the medical assistant model right now. Please try again shortly."
 
@@ -99,23 +82,6 @@ class DoctorRecord(BaseModel):
     specialty: str = Field(min_length=1, max_length=160)
     hospital: str = Field(min_length=1, max_length=200)
     availability: list[str] = Field(default_factory=list, max_length=100)
-
-
-def has_term(text: str, terms: tuple[str, ...]) -> bool:
-    """Match complete words/phrases, including Urdu terms, rather than substrings."""
-    return any(re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE) for term in terms)
-
-
-def no_data_for(question: str) -> bool:
-    # Patient-specific record questions and explicit appointment intents need
-    # connected data. Merely addressing the assistant as "doctor" does not.
-    asks_for_appointment = has_term(question, APPOINTMENT_TERMS) or has_term(question, AVAILABILITY_TERMS)
-    # A message that describes symptoms and does not ask for an appointment goes to the LLM.
-    if has_term(question, SYMPTOM_TERMS) and not asks_for_appointment:
-        return False
-    return has_term(question, PATIENT_RECORD_TERMS) or asks_for_appointment or (
-        has_term(question, DOCTOR_WORDS) and has_term(question, DOCTOR_LOOKUP_WORDS)
-    )
 
 
 # NEW: common Roman Urdu words. Words that are also normal English words (main, me, do, to, or, the) are left out on purpose.
@@ -224,178 +190,8 @@ def doctor_matches(question: str):
     return result
 
 
-# ---------------------------------------------------------------- step 3: hospital connector (read-only)
+# ---------------------------------------------------------------- hospital connector (read-only), used by the agent tools and the booking relay
 connector = HospitalConnector()   # tests replace this
-HOSPITAL_INFO_TERMS = (
-    "visiting hours", "opening hours", "open hours", "hours", "timing", "timings", "open", "closed", "address", "location", "where is the hospital",
-    "phone number", "contact", "emergency number", "helpline", "email", "tel", "number",
-    "اوقات", "ٹائمنگ", "پتہ", "ایڈریس", "فون", "رابطہ", "نمبر", "کھلا", "کب کھلتا",
-    "kahan hai", "kab khulta", "kitne baje", "pata", "raabta",
-)
-CLARIFY_DOCTOR_PHRASES = ("this doctor", "that doctor", "is he available", "is she available", "yeh doctor", "wo doctor", "یہ ڈاکٹر", "وہ ڈاکٹر")
-# Words that do not name a doctor, a specialty or a department.
-GENERIC_WORDS = frozenset(
-    "book appointment appointments slot slots doctor doctors dr available availability find show specialist need want please hello with for the any see can you who which when next "
-    "morning evening afternoon tomorrow today monday tuesday wednesday thursday friday saturday sunday visit check there have has are not and from that this some "
-    "kal aaj subah shaam dopahar chahiye karna karo karwao mujhe hai hain ke ki ko ka mein se par".split()
-)
-WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
-
-
-def connector_intent_by_rules(text: str) -> str | None:
-    lowered = text.lower().strip(" .!?")
-    if has_term(lowered, SYMPTOM_TERMS) and not (has_term(lowered, APPOINTMENT_TERMS) or has_term(lowered, AVAILABILITY_TERMS)):
-        return None
-    if has_term(lowered, PATIENT_RECORD_TERMS):
-        return None
-    if any(re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", lowered) for phrase in CLARIFY_DOCTOR_PHRASES):
-        return None
-    if has_term(lowered, APPOINTMENT_TERMS + AVAILABILITY_TERMS) or (has_term(lowered, DOCTOR_WORDS) and has_term(lowered, DOCTOR_LOOKUP_WORDS)):
-        return "doctor_lookup"
-    if has_term(lowered, HOSPITAL_INFO_TERMS):
-        return "hospital_info"
-    return None
-
-
-# Option 2 (fewer model calls): greetings / thanks and long clinical text are never a hospital-info or doctor lookup, so the intent model is skipped.
-CHITCHAT = frozenset("hi hii hello hey hye hy salam salaam assalamualaikum thanks thank thx shukriya shukria ok okay bye goodbye yes no hmm".split())
-LONG_CLINICAL_TEXT = 400
-
-
-def needs_intent_model(text: str) -> bool:
-    lowered = text.lower().strip(" .!?")
-    if len(lowered) <= 3 or len(lowered) > LONG_CLINICAL_TEXT:
-        return False
-    words = re.findall(r"[\w']+", lowered)
-    return not (words and all(word in CHITCHAT for word in words))
-
-
-async def classify_intent(text: str, **model_options) -> str:
-    """Model fallback for a message the word rules cannot place. Returns hospital_info, doctor_lookup or other."""
-    prompt = (
-        "Classify the patient's message. Answer with one JSON object only: {\"intent\": \"hospital_info\" | \"doctor_lookup\" | \"other\"}. "
-        "hospital_info = asks about the hospital itself (opening hours, address, phone, location). "
-        "doctor_lookup = asks to find a doctor or specialist, see doctor availability or free appointment times. "
-        "other = anything else, including symptoms, greetings and questions about their own records."
-    )
-    try:
-        result = await chat([{"role": "system", "content": prompt}, {"role": "user", "content": text[:1000]}], max_tokens=30, json_mode=True, **model_options)
-        raw = (result["text"] or "").strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-        value = json.loads(raw).get("intent")
-        return value if value in ("hospital_info", "doctor_lookup") else "other"
-    except Exception:
-        return "other"
-
-
-def requested_day(text: str, today):
-    lowered = text.lower()
-    if has_term(lowered, ("tomorrow", "kal", "کل")):
-        return today + timedelta(days=1)
-    if has_term(lowered, ("today", "aaj", "آج")):
-        return today
-    for name, index in WEEKDAYS.items():
-        if has_term(lowered, (name,)):
-            return today + timedelta(days=(index - today.weekday()) % 7)
-    return None
-
-
-def pick_doctors(text: str, doctors: list[dict]) -> list[dict]:
-    """Doctors named in the message (by name, specialty or department). With no specific word, the first three."""
-    terms = [word for word in re.findall(r"[\w\u0600-\u06ff]+", text.lower()) if len(word) > 2 and word not in GENERIC_WORDS]
-    if not terms:
-        return doctors[:3]
-    matches = []
-    for doctor in doctors:
-        source = f"{doctor['name']} {doctor['specialty']} {doctor['department']}".lower()
-        if any(term[:5] in source for term in terms):
-            matches.append(doctor)
-    return matches[:3]
-
-
-CONNECTOR_TEXT = {
-    "english": {"doctors": "Available doctors and slots:", "none": "no free slot in the next 30 days", "hospital": "Hospital information:", "address": "Address", "phone": "Phone", "emergency": "Emergency", "hours": "Hours", "email": "Email"},
-    "urdu": {"doctors": "دستیاب ڈاکٹر اور اوقات:", "none": "اگلے 30 دن میں کوئی وقت خالی نہیں", "hospital": "ہسپتال کی معلومات:", "address": "پتہ", "phone": "فون", "emergency": "ایمرجنسی", "hours": "اوقات", "email": "ای میل"},
-    "roman": {"doctors": "Available doctors aur slots:", "none": "agle 30 din mein koi waqt khali nahi", "hospital": "Hospital ki maloomat:", "address": "Pata", "phone": "Phone", "emergency": "Emergency", "hours": "Auqaat", "email": "Email"},
-}
-
-
-def build_connector_reply(kind: str, language: str, hospital: dict | None, doctor_cards: list[dict] | None):
-    words = CONNECTOR_TEXT[language]
-    if kind == "hospital_info":
-        lines = [words["hospital"], f"• {hospital['name']}"] + [f"• {words[key]}: {hospital[field]}" for key, field in (("address", "address"), ("phone", "phone"), ("emergency", "emergency_number"), ("hours", "open_hours"), ("email", "email")) if hospital.get(field)]
-        return "\n".join(lines), {"type": "hospital", "hospital": hospital}
-    lines = [words["doctors"]]
-    for card in doctor_cards:
-        slots = f"{card['date']}: {', '.join(card['slots'])}" if card["slots"] else words["none"]
-        lines.append(f"• {card['name']} — {card['specialty'] or card['department']}; {slots}")
-    return "\n".join(lines), {"type": "doctors", "doctors": doctor_cards, "booking_enabled": False}
-
-
-async def connector_reply(user_text: str, language: str, patient_id: str, model_options: dict):
-    """(answer, structured) from the hospital database, or None to use the existing flow (not configured, nothing found, any error)."""
-    if not connector.configured:
-        return None
-    try:
-        intent = connector_intent_by_rules(user_text)
-        lowered = user_text.lower()
-        if intent is None and needs_intent_model(user_text) and not has_term(lowered, SYMPTOM_TERMS) and not has_term(lowered, PATIENT_RECORD_TERMS):
-            intent = await classify_intent(user_text, **model_options)
-        if intent == "hospital_info":
-            hospital = await asyncio.to_thread(connector.hospital)
-            return build_connector_reply("hospital_info", language, hospital, None) if hospital else None
-        if intent != "doctor_lookup":
-            return None
-        doctors = await asyncio.to_thread(connector.doctors)
-        chosen = pick_doctors(user_text, doctors)
-        if not chosen:
-            return None
-        today = connector.now().astimezone(KARACHI).date()
-        wanted = requested_day(user_text, today)
-        patient = int(patient_id) if str(patient_id).isdigit() else None
-        cards = []
-        for doctor in chosen:
-            if wanted:
-                found = {"date": wanted.isoformat(), "slots": await asyncio.to_thread(connector.slots, doctor["id"], wanted, patient)}
-            else:
-                found = await asyncio.to_thread(connector.next_slots, doctor["id"], patient) or {"date": "", "slots": []}
-            cards.append({**doctor, "date": found["date"], "slots": [slot["time"] for slot in found["slots"]][:6], "room": found["slots"][0]["room_label"] if found["slots"] else ""})
-        return build_connector_reply("doctor_lookup", language, None, cards)
-    except Exception:
-        logger.exception("Hospital connector failed; using the built-in flow")
-        return None
-
-
-async def recommend_reply(user_text: str, language: str, patient_id: str, conversation_id: str, model_options: dict):
-    """(answer, structured) for "which doctor should I see?", or None to use the normal flow.
-    Two-call pipeline: call 1 finds the condition, the knowledge base gives the specialty, the hospital database gives real doctors and slots."""
-    if not connector.configured or not recommend.is_recommendation_request(user_text):
-        return None
-    words = recommend.TEXT[language]
-    try:
-        context = recommend.symptom_context(get_history(conversation_id), user_text)
-        if not recommend.has_symptom_content(context):
-            return words["ask"], None
-        pick = await recommend.recommend_specialty(context, chat, model_options)
-        doctors = await asyncio.to_thread(connector.doctors)
-        chosen = recommend.doctors_for(pick["specialty"], doctors)
-        intro = words["intro"].format(specialty=pick["specialty"]) + (words["urgent"] if pick["urgency"] == "emergency" else "")
-        if not chosen:
-            chosen = recommend.doctors_for(recommend.GENERAL, doctors) or doctors
-            intro += " " + words["fallback"].format(specialty=pick["specialty"])   # same line: the chat card shows only the first line as its heading
-        if not chosen:
-            return words["none"], None
-        patient = int(patient_id) if str(patient_id).isdigit() else None
-        cards = []
-        for doctor in chosen[:6]:
-            found = await asyncio.to_thread(connector.next_slots, doctor["id"], patient) or {"date": "", "slots": []}
-            cards.append({**doctor, "date": found["date"], "slots": [slot["time"] for slot in found["slots"]][:6], "room": found["slots"][0]["room_label"] if found["slots"] else ""})
-        cards.sort(key=lambda card: (not card["slots"], card["date"] or "9999", card["slots"][0] if card["slots"] else ""))
-        text, structured = build_connector_reply("doctor_lookup", language, None, cards[:3])
-        structured["recommendation"] = {"specialty": pick["specialty"], "condition": pick["condition"], "urgency": pick["urgency"], "source": pick["source"]}
-        return f"{intro}\n{text}", structured
-    except Exception:
-        logger.exception("Doctor recommendation failed; using the normal flow")
-        return None
 
 
 REPLY_SYSTEM_PROMPT = """You are a cautious medical information assistant for a hospital. Reply with ONE JSON object only, no other text.
@@ -702,6 +498,90 @@ def get_session(conversation_id: str, patient_id: str):
     return {**dict(session), "state": db.json_value(session["state"], {}), "messages": [{**dict(row), "structured": db.json_value(row["structured"], None)} for row in messages]}
 
 
+class ClientGone(Exception):
+    """The browser disconnected while the model was working."""
+
+
+def watched_chat_for(request: Request):
+    """`chat` that stops when the browser disconnects (raises ClientGone)."""
+    async def watched_chat(messages, **kwargs):
+        task = asyncio.create_task(chat(messages, **kwargs))
+        while not task.done():
+            done, _ = await asyncio.wait({task}, timeout=0.15)
+            if not done and await request.is_disconnected():
+                task.cancel()
+                raise ClientGone()
+        return await task
+    return watched_chat
+
+
+def prompt_notes(payload, conversation_id: str, language: str, reply_to) -> list[dict]:
+    """The messages around the patient's text: verified records first, then the history, then the language note (and the reply-to note)."""
+    facts = find_patient_facts(payload.patient_id, payload.message.strip())
+    evidence = "\n".join(f"{item['category']}: {item['content']}" for item in facts) or "No patient-specific source records found."
+    notes = [{"role": "system", "content": f"Verified records for this patient (use only when relevant):\n{evidence}"}, *get_history(conversation_id),
+             {"role": "system", "content": f"The patient's latest message is in {LANGUAGE_NAMES[language]}. Write every text value only in that language and script. Return JSON only."}]
+    if reply_to:
+        notes.append({"role": "system", "content": f"The patient's latest message is a direct reply to this earlier assistant message: {reply_to}"})   # the patient answered one specific earlier message
+    return notes
+
+
+async def agent_reply(request: Request, payload, conversation_id: str, language: str, portal_on: bool, reply_to, model_options: dict, state: dict | None = None):
+    """(answer, structured, result) for one chat turn with the agent loop. Raises ClientGone if the browser left.
+    `state` is the conversation state; booking proposals live in it and the caller saves it after the turn."""
+    state = state if state is not None else {}
+    if portal_on and connector.configured:     # the patient's yes / no / fixed confirm message is decided by the server, with no model call
+        direct = await proposals.direct_reply(state, payload.message.strip(), patient_id=payload.patient_id, conversation_id=conversation_id, connector=connector)
+        if direct is not None:
+            answer, structured, direct_language = direct
+            return answer, structured, {"provider": "data", "model": "", "usage": {}, "language": direct_language}
+
+    notes = prompt_notes(payload, conversation_id, language, reply_to)
+    waiting = proposals.open_note(state, payload.patient_id, conversation_id, connector.now()) if portal_on and connector.configured else None
+    if waiting:
+        notes.append({"role": "system", "content": waiting})
+    tool_list = agent_tools.build_tools(connector=connector, portal_on=portal_on, local_doctors=doctor_matches, search=record_search.get_search_service(connector))
+    tool_names = {tool.name for tool in tool_list}
+    context = agent_loop.AgentContext(patient_id=str(payload.patient_id), conversation_id=conversation_id, language=language, state=state)
+    try:
+        run = await agent_loop.run_agent(
+            chat_fn=watched_chat_for(request), system_prompt=agent_loop.build_system_prompt(tool_list, REPLY_SYSTEM_PROMPT + agent_tools.AGENT_RULES),
+            history=notes, tools=tool_list, context=context, model_options=model_options,
+            validate_reply=lambda reply: parse_structured_reply(json.dumps(reply)),
+            review=lambda reply, calls: agent_tools.tool_review_note(payload.message, reply, calls, tool_names))
+    except ClientGone:
+        raise
+    except Exception:
+        logger.exception("Agent run failed")
+        return MODEL_DOWN_MESSAGE, None, {"provider": "none", "model": "none", "usage": {}}
+    result = {"provider": run.provider, "model": run.model, "usage": run.usage, "fallback_used": run.fallback_used, "fallback_reason": run.fallback_reason}
+    if run.status != "final":
+        return NO_REPLY_MESSAGE, None, result
+    if agent_tools.ungrounded_facts(run.reply, run.tool_calls):     # spike finding: hours / phone numbers stated with no tool result are never shown
+        return agent_tools.NO_FACTS_MESSAGE.get(language, agent_tools.NO_FACTS_MESSAGE["english"]), None, result
+    structured = agent_tools.assemble_reply(run.reply, run.tool_calls, portal_on, state)
+    answer = structured_to_text(structured, language) if structured["type"] in ("medical", "message") else structured.get("message") or ""
+    if structured["type"] == "doctors" and not answer:
+        answer = doctor_list([{**d, "hospital": d["department"], "availability": d["slots"]} for d in structured["doctors"]], language)
+    return answer, structured, result
+
+
+async def triage_reply(request: Request, payload, conversation_id: str, language: str, reply_to, model_options: dict):
+    """AGENT_ENABLED=false: triage only. One model call with the triage prompt; no tools, so no doctors, hospital facts, records or booking."""
+    messages = [{"role": "system", "content": REPLY_SYSTEM_PROMPT}, *prompt_notes(payload, conversation_id, language, reply_to)]
+    try:
+        result = await watched_chat_for(request)(messages, max_tokens=2000, json_mode=True, **model_options)
+    except ClientGone:
+        raise
+    except Exception:
+        return MODEL_DOWN_MESSAGE, None, {"provider": "none", "model": "none", "usage": {}}
+    raw_text = (result["text"] or "").strip()
+    structured = parse_structured_reply(raw_text) if raw_text else None
+    if structured:
+        return structured_to_text(structured, language), structured, result
+    return (safe_fallback_text(raw_text) if raw_text else NO_REPLY_MESSAGE), None, result   # never raw JSON
+
+
 @router.post("/chat/sessions/{conversation_id}/messages", dependencies=[Depends(require_scope("chat:write"))])
 async def send_message(conversation_id: str, payload: MessageRequest, request: Request):
     started = time.perf_counter()
@@ -714,121 +594,20 @@ async def send_message(conversation_id: str, payload: MessageRequest, request: R
         conn.execute("INSERT INTO messages(conversation_id, role, content, reply_to) VALUES (?, 'user', ?, ?)", (conversation_id, payload.message.strip(), reply_to))
 
     user_text = payload.message.strip()
-    lowered = user_text.lower().strip(" .!?")
     language = await detect_language(user_text, provider=payload.provider, groq_model=payload.groq_model, ollama_model=payload.ollama_model, auto_fallback=payload.auto_fallback)
-    result = {"provider": "data", "model": "", "usage": {}}
-    structured = None  # filled only when the model gives a structured medical reply
-    affirmative = lowered in {"yes", "confirm", "confirm booking", "book it", "جی", "ہاں", "haan", "han", "yes please"} or bool(re.fullmatch(r"(yes|haan|han|جی|ہاں)(\s+please)?(\s+book( it| karo| kar do| kar dein| kar dain))?", lowered))
-    if affirmative and state.get("pending_booking", {}).get("language"):
-        language = state["pending_booking"]["language"]
     model_options = {"provider": payload.provider, "groq_model": payload.groq_model, "ollama_model": payload.ollama_model, "auto_fallback": payload.auto_fallback}
-    pending_reply = bool(state.get("pending_booking")) and (affirmative or lowered in {"no", "cancel", "no thanks", "نہیں", "nahin"})
-    # NEW (step 4): with the hospital connection on and the portal bridge present, bookings go through the portal (see portal_flow.py).
+    # With the hospital connection on and the portal bridge present, bookings go through the portal (see portal_flow.py and proposals.py).
     portal_on = bool(payload.portal_bridge and connector.configured)
-    flow_reply = None
-    if portal_on:
-        try:
-            flow_reply = await portal_flow.handle(user_text, language, payload.patient_id, state, connector)
-        except Exception:
-            logger.exception("Portal booking flow failed; using the normal flow")
-    if flow_reply is not None:
-        answer, structured, language = flow_reply
-        hospital_reply = (answer, structured)
-    else:
-        hospital_reply = None
-        if not pending_reply:
-            hospital_reply = await recommend_reply(user_text, language, payload.patient_id, conversation_id, model_options) or await connector_reply(user_text, language, payload.patient_id, model_options)
-    if hospital_reply is not None:
-        answer, structured = hospital_reply
-        if structured and structured.get("type") == "doctors":
-            structured["booking_enabled"] = portal_on
-        result = {"provider": "hospital", "model": "", "usage": {}}
-    elif state.get("pending_booking") and affirmative:
-        proposal = state.pop("pending_booking")
-        appointment_id = str(uuid.uuid4())
-        try:
-            with db.connect() as conn:
-                conn.execute("INSERT INTO appointments(id, patient_id, doctor_id, slot) VALUES (?, ?, ?, ?)", (appointment_id, payload.patient_id, proposal["doctor_id"], proposal["slot"]))
-            if language == "urdu":
-                answer = f"آپ کی اپائنٹمنٹ {proposal['doctor']} کے ساتھ {proposal['hospital']} میں {proposal['slot']} کے لیے بک ہو گئی ہے۔ حوالہ: {appointment_id[:8]}"
-            elif language == "roman":
-                answer = f"Aap ki appointment {proposal['doctor']} ke saath {proposal['hospital']} mein {proposal['slot']} ke liye book ho gayi hai. Reference: {appointment_id[:8]}"
-            else:
-                answer = f"Your appointment is booked with {proposal['doctor']} at {proposal['hospital']} for {proposal['slot']}. Reference: {appointment_id[:8]}"
-        except Exception:
-            answer = "یہ وقت اب دستیاب نہیں۔" if language == "urdu" else "Yeh waqt ab available nahi." if language == "roman" else "That slot is no longer available. Please ask me to check the schedule again."
-    elif state.get("pending_booking") and lowered in {"no", "cancel", "no thanks", "نہیں", "nahin"}:
-        state.pop("pending_booking", None)
-        answer = "ٹھیک ہے، اپائنٹمنٹ بک نہیں کی گئی۔" if language == "urdu" else "Theek hai, appointment book nahi ki." if language == "roman" else "Okay, I haven't booked the appointment."
-    elif no_data_for(user_text):
-        patient_record_question = has_term(lowered, PATIENT_RECORD_TERMS)
-        doctor_question = not patient_record_question and (
-            has_term(lowered, APPOINTMENT_TERMS + AVAILABILITY_TERMS)
-            or (has_term(lowered, DOCTOR_WORDS) and has_term(lowered, DOCTOR_LOOKUP_WORDS))
-        )
-        needs_clarification = False
-        if doctor_question:
-            if any(re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", lowered) for phrase in ("this doctor", "that doctor", "is he available", "is she available", "yeh doctor", "wo doctor", "یہ ڈاکٹر", "وہ ڈاکٹر")):
-                answer = "آپ کس ڈاکٹر کے بارے میں پوچھ رہے ہیں؟ براہِ کرم ڈاکٹر کا نام بتائیں۔" if language == "urdu" else "Aap kis doctor ke bare mein pooch rahe hain? Doctor ka naam bata dein." if language == "roman" else "Which doctor do you mean? Please share the doctor's name."
-                doctors = []
-                needs_clarification = True
-            else:
-                doctors = doctor_matches(user_text)
-            if doctors:
-                requested_book = has_term(lowered, ("book", "appointment", "schedule", "اپائنٹمنٹ"))
-                doctor = doctors[0]
-                if requested_book and doctor["availability"] and not portal_on:   # NEW: no local test booking while the portal handles real ones
-                    slot = doctor["availability"][0]
-                    state["pending_booking"] = {"doctor_id": doctor["id"], "doctor": doctor["name"], "hospital": doctor["hospital"], "slot": slot, "language": language}
-                    if language == "urdu":
-                        answer = f"{doctor['name']} ({doctor['specialty']})، {doctor['hospital']} میں {slot} کے وقت دستیاب ہیں۔ کیا آپ یہ وقت بک کرنا چاہتے ہیں؟ براہِ کرم تصدیق کریں۔"
-                    elif language == "roman":
-                        answer = f"{doctor['name']} ({doctor['specialty']}), {doctor['hospital']} mein {slot} par available hain. Kya aap yeh waqt book karna chahte hain? Barah-e-karam confirm karein."
-                    else:
-                        answer = f"{doctor['name']} ({doctor['specialty']}) at {doctor['hospital']} has {slot} available. Would you like me to book this slot? Please confirm."
-                else:
-                    answer = doctor_list(doctors, language)
-            else:
-                if not needs_clarification:
-                    answer = no_data_message(language)
+    state.pop("pending_booking", None)     # the old local test booking was removed in phase 6b; a stale one from an old chat must not linger
+    state.pop("portal_flow", None)         # the old typed-booking state machine was removed in phase 6b
+    try:
+        if settings.AGENT_ENABLED:
+            answer, structured, result = await agent_reply(request, payload, conversation_id, language, portal_on, reply_to, model_options, state)
         else:
-            facts = find_patient_facts(payload.patient_id, user_text)
-            if facts:
-                evidence = "\n".join(f"{fact['category']}: {fact['content']}" for fact in facts)
-                try:
-                    result = await chat([{"role": "system", "content": f"Answer the patient's question only from these verified records. Use the same language and writing style as the patient. If the records do not answer it, state that clearly. Do not add instructions, dates, medicines, or interpretations not present in the records.\n\nVerified records:\n{evidence}"}, {"role": "user", "content": user_text}], provider=payload.provider, groq_model=payload.groq_model, ollama_model=payload.ollama_model, auto_fallback=payload.auto_fallback)
-                    answer = result["text"]
-                except Exception:
-                    answer = evidence
-            else:
-                answer = no_data_message(language)
-    else:
-        previous = get_history(conversation_id)
-        facts = find_patient_facts(payload.patient_id, user_text)
-        evidence = "\n".join(f"{item['category']}: {item['content']}" for item in facts) or "No patient-specific source records found."
-        language_note = {"role": "system", "content": f"The patient's latest message is in {LANGUAGE_NAMES[language]}. Write every text value only in that language and script. Return JSON only."}
-        messages = [{"role": "system", "content": REPLY_SYSTEM_PROMPT}, {"role": "system", "content": f"Verified records for this patient (use only when relevant):\n{evidence}"}, *previous, language_note]
-        if reply_to:
-            # The patient chose to answer one specific earlier message; tell the model which one.
-            messages.append({"role": "system", "content": f"The patient's latest message is a direct reply to this earlier assistant message: {reply_to}"})
-        try:
-            model_task = asyncio.create_task(chat(messages, max_tokens=2000, json_mode=True, provider=payload.provider, groq_model=payload.groq_model, ollama_model=payload.ollama_model, auto_fallback=payload.auto_fallback))
-            while not model_task.done():
-                done, _ = await asyncio.wait({model_task}, timeout=0.15)
-                if not done and await request.is_disconnected():
-                    model_task.cancel()
-                    return Response(status_code=499)
-            result = await model_task
-            raw_text = (result["text"] or "").strip()
-            structured = parse_structured_reply(raw_text) if raw_text else None
-            if structured:
-                answer = structured_to_text(structured, language)
-            else:
-                # The model did not return a usable structured reply; show plain text, never raw JSON.
-                answer = safe_fallback_text(raw_text) if raw_text else NO_REPLY_MESSAGE
-        except Exception:
-            answer = MODEL_DOWN_MESSAGE
-            result = {"provider": "none", "model": "none", "usage": {}}
+            answer, structured, result = await triage_reply(request, payload, conversation_id, language, reply_to, model_options)
+    except ClientGone:
+        return Response(status_code=499)
+    language = result.get("language") or language
     with db.connect() as conn:
         conn.execute("INSERT INTO messages(conversation_id, role, content, structured) VALUES (?, 'assistant', ?, ?)", (conversation_id, answer, json.dumps(structured) if structured else None))
         conn.execute("UPDATE conversations SET state=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", (json.dumps(state), conversation_id))
@@ -901,6 +680,9 @@ async def _summary_response(patient_id, records, force=False, source_name="patie
             return {"id": old["id"], "patient_id": patient_id, "fields": db.json_value(old["fields"], {}), "sources": metadata.get("sources", sources), "warnings": metadata.get("warnings", warnings), "truncated": metadata.get("truncated", False), "cached": True, "generated_at": old["created_at"], "provider": metadata.get("provider"), "model": metadata.get("model"), "usage": metadata.get("usage", {})}
     try:
         result = await summarize_records(records)
+    except SummaryTimeout as exc:
+        logger.info("summary timed out patient_id=%s size=%s", patient_id, len(markdown))
+        raise HTTPException(504, "The summary took too long. Try again.") from exc
     except Exception as exc:
         logger.info("summary failed patient_id=%s size=%s", patient_id, len(markdown))
         raise HTTPException(503, "Could not create a validated summary. Check model connectivity and try again.") from exc

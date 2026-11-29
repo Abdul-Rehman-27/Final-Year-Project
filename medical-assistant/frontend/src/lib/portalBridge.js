@@ -41,3 +41,11 @@ export function openTokenPage(appointmentId) {
   window.parent.postMessage({ type: "medical-assistant-open-token", appointmentId }, parentOrigin);
   return true;
 }
+
+/** Ask the portal page to open the report image page for one of the patient's own reports (same reason as the token: a tab opened from this frame has no login).
+ *  The portal accepts only a whole-number id above 0 and checks the origin; ownership is checked again by the portal's own report route. */
+export function openReportImage(reportId) {
+  if (!parentOrigin || window.parent === window || !Number.isInteger(reportId) || reportId <= 0) return false;
+  window.parent.postMessage({ type: "medical-assistant-open-report", reportId }, parentOrigin);
+  return true;
+}

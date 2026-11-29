@@ -53,16 +53,21 @@ def records_to_markdown(records: dict) -> tuple[str, list[str], list[str]]:
     if patient:
         sections.append("## Patient\n" + _table([patient], ["full_name", "age", "gender"]))
         sources.append("CityHospital patient profile")
+    allergy_rows = _table(records.get("allergies", []), ["substance", "reaction", "severity", "note"])
+    if allergy_rows:
+        sections.append("## Allergies\n" + allergy_rows); sources.append("CityHospital allergy record")
+    elif (records.get("allergy_status") or {}).get("no_known_allergies"):
+        sections.append("## Allergies\nNo known allergies confirmed by a doctor"); sources.append("CityHospital allergy record")
     for label, key, columns, source in [
         ("Appointments", "appointments", ["starts_at", "reason", "status"], "CityHospital appointments"),
         ("Prescriptions", "prescriptions", ["issued_on", "medicine", "dosage", "timing", "status"], "CityHospital prescriptions"),
-        ("Lab and radiology reports", "reports", ["scheduled_for", "test_name", "results", "findings", "impression", "status"], "CityHospital lab reports"),
+        ("Lab and radiology reports", "reports", ["scheduled_for", "report_no", "test_name", "results", "findings", "impression", "status"], "CityHospital lab reports"),
         ("Assistant records", "patient_records", ["created_at", "category", "content", "metadata"], "Medical Assistant records"),
     ]:
         rows = records.get(key, [])
         table = _table(rows, columns)
         if table: sections.append(f"## {label}\n{table}"); sources.append(source)
-    for file in records.get("files", []) + records.get("documents", []):
+    for file in records.get("documents", []):     # user uploads only; stored lab-report files are never sent to the model
         data = file.get("data") or base64.b64decode(file.get("content_base64", ""))
         value = _file_text(file.get("name", "record"), file.get("content_type", ""), data, warnings)
         if value: sections.append(f"## Document: {file.get('name', 'record')}\n{value}"); sources.append(file.get("name", "record"))

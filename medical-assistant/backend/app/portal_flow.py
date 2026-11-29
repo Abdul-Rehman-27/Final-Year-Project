@@ -1,43 +1,26 @@
-"""Step 4: book / reschedule / cancel an appointment from the chat, through the CityHospital portal.
+"""Wording and relay helpers for book / reschedule / cancel from the chat, through the CityHospital portal.
 
-How it works (owner decision, 2026-11-28):
-  * This module only TALKS: it finds the doctor / appointment, proposes the change in plain text and waits for the
-    patient to type yes or no. It never writes to the hospital database.
-  * After "yes" it returns a `portal_action` reply. The embedded chat page hands that request to the portal page
-    (postMessage), the portal page calls its own authenticated patient endpoints (the portal knows who is signed in
-    and applies every booking rule), and the page reports the outcome back to `/chat/sessions/{id}/action-result`.
-  * The appointment details and the token in the final message come from the portal's answer, never from here.
-The conversation state lives in `state["portal_flow"]` (current step) and `state["actions"]` (requests waiting for an outcome).
+Phase 6b: the typed-booking parser and state machine of steps 4-5 were removed. The agent (`agent.py`, `tools.py`) now finds the doctor or the
+appointment and `proposals.py` stores the proposal and handles the patient's yes / no. What stays here:
+  * the wording tables (`TEXT`, `EXTRA`, `words`, `detail_lines`, `when_text`) in English, Urdu and Roman Urdu,
+  * `issue_action`: after "yes" the request goes to the portal page (postMessage), which calls its own authenticated patient endpoints
+    (the portal knows who is signed in and applies every booking rule),
+  * `build_outcome`: the page reports the result to `/chat/sessions/{id}/action-result`; the appointment details and the token in the final
+    message come from the portal's answer, never from here.
+Requests waiting for an outcome live in `state["actions"]`.
 """
 from __future__ import annotations
 
 import asyncio
 import re
 import uuid
-from datetime import date, datetime, timedelta
+from datetime import date
 
-from app.hospital_connector import KARACHI, MAX_ADVANCE_DAYS, HospitalConnector, as_utc
+from app.hospital_connector import KARACHI, HospitalConnector, as_utc
 
 YES = {"yes", "y", "yep", "confirm", "ok", "okay", "sure", "book it", "yes please", "confirm booking", "haan", "han", "haan ji", "ji", "jee", "ji haan",
        "theek hai", "thik hai", "kar do", "kardo", "جی", "ہاں", "جی ہاں", "ٹھیک ہے", "ہاں جی"}
 NO = {"no", "n", "nope", "cancel", "stop", "no thanks", "dont", "don't", "nahi", "nahin", "nahi chahiye", "rehne do", "رہنے دیں", "نہیں", "نہیں شکریہ", "روکیں"}
-APPT_WORDS = ("appointment", "appointments", "apointment", "appoinment", "booking", "اپائنٹمنٹ", "اپوائنٹمنٹ", "اپائنٹمنٹس", "اپائنٹمنٹز", "اپوائنٹمنٹس", "اپوائنٹمنٹز")
-CANCEL_WORDS = ("cancel", "cancellation", "منسوخ", "کینسل")
-RESCHEDULE_WORDS = ("reschedule", "postpone", "change", "move", "edit", "modify", "badal", "tabdeel", "تبدیل", "بدل")
-BOOK_WORDS = ("book", "appointment", "schedule", "slot", "اپائنٹمنٹ", "بک")
-MONTHS = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
-WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
-NOT_NAMES = frozenset(
-    "book booking appointment appointments slot slots doctor doctors dr please want need would like with for the any see can you me my on at tomorrow today "
-    "morning evening afternoon visit check there have has not and from that this some kal aaj chahiye karna karo karwao mujhe hai hain ke ki ko ka mein se par "
-    "mon tue wed thu fri sat sun am pm first earliest available free time day date mera meri mere apni apna kar do dein".split()
-) | set(MONTHS) | set(WEEKDAYS) | {name[:3] for name in WEEKDAYS} | set(APPT_WORDS)
-# Words that say WHAT to do (not WHICH doctor): never used to look for a doctor name.
-INTENT_WORDS = frozenset(("cancel cancellation reschedule postpone change move edit modify remove delete all every everything mine apt token number kindly "
-                         "karein karen kare karo kar dein den dijiye do sab tamam saari saray ke ki ka se ko hai hain aur appointment "
-                         "کریں کر دیں دیجیے دو سب تمام ساری کی کا کے سے کو ہے ہیں اور میری میرا میرے منسوخ کینسل تبدیل منتقل").split())
-ALL_WORDS = ("all", "every", "everything", "sab", "saari", "saray", "تمام", "سب", "ساری")
-CONFIRM_STEPS = ("confirm_cancel", "confirm_move", "confirm_cancel_all")
 # The portal answers with a short code; show it next to a readable sentence.
 ERROR_CODES = ("SLOT_UNAVAILABLE", "SLOT_IN_PAST", "TOO_FAR_AHEAD", "PATIENT_OVERLAP", "BOOKING_LIMIT_REACHED", "DOCTOR_LIMIT_REACHED", "APPOINTMENT_LOCKED", "NOT_FOUND", "VALIDATION_ERROR", "NO_RESPONSE")
 
@@ -108,6 +91,10 @@ TEXT = {
 # Added in step 5 (owner rules, 2026-11-28): wording for the card based flow. Urdu / Roman Urdu wording is a draft for review.
 EXTRA = {
     "english": {
+        "proposal_unknown": "I can't find that request. Please tell me again what you would like to book, move or cancel.",
+        "proposal_used": "That request was already sent. Please check “My appointments” to see the result.",
+        "proposal_expired": "That confirmation has expired. Nothing was changed. Please ask again and I will check the free times again.",
+        "proposal_changed": "That time or appointment has changed since I checked, so nothing was changed. Here are the current options.",
         "pick_cancel": "Which appointment do you want to cancel? Tap one below.", "pick_move": "Which appointment do you want to move? Tap one below.",
         "not_found": "I couldn't find an appointment that matches that. Tap the one you mean:",
         "ask_time_for": "Which time would you like with {doctor}? Tap a free time below, or type one (for example 10:30).",
@@ -117,6 +104,10 @@ EXTRA = {
         "reask_pick": "Please tap the appointment you mean.", "reason_limit": "you already have 3 appointments with this doctor within 12 hours",
     },
     "urdu": {
+        "proposal_unknown": "مجھے یہ درخواست نہیں ملی۔ براہِ کرم دوبارہ بتائیں کہ آپ کیا بک، منتقل یا منسوخ کرنا چاہتے ہیں۔",
+        "proposal_used": "یہ درخواست پہلے ہی بھیجی جا چکی ہے۔ نتیجہ دیکھنے کے لیے «میری اپائنٹمنٹس» دیکھیں۔",
+        "proposal_expired": "اس تصدیق کی مدت ختم ہو گئی ہے۔ کوئی تبدیلی نہیں کی گئی۔ براہِ کرم دوبارہ کہیں، میں خالی اوقات دوبارہ دیکھ لوں گا۔",
+        "proposal_changed": "جب سے میں نے دیکھا، وہ وقت یا اپائنٹمنٹ بدل چکی ہے، اس لیے کوئی تبدیلی نہیں کی گئی۔ موجودہ اوقات یہ ہیں۔",
         "pick_cancel": "آپ کون سی اپائنٹمنٹ منسوخ کرنا چاہتے ہیں؟ نیچے سے ایک چنیں۔", "pick_move": "آپ کون سی اپائنٹمنٹ منتقل کرنا چاہتے ہیں؟ نیچے سے ایک چنیں۔",
         "not_found": "اس سے ملتی کوئی اپائنٹمنٹ نہیں ملی۔ جس کی بات کر رہے ہیں اسے چنیں:",
         "ask_time_for": "آپ {doctor} کے ساتھ کون سا وقت چاہتے ہیں؟ نیچے سے خالی وقت چنیں یا خود لکھیں (مثال: 10:30)۔",
@@ -126,6 +117,10 @@ EXTRA = {
         "reask_pick": "براہِ کرم جس اپائنٹمنٹ کی بات ہے اسے چنیں۔", "reason_limit": "اس ڈاکٹر کے ساتھ 12 گھنٹوں میں آپ کی پہلے ہی 3 اپائنٹمنٹس ہیں",
     },
     "roman": {
+        "proposal_unknown": "Mujhe yeh request nahi mili. Barah-e-karam dobara batayein ke aap kya book, move ya cancel karna chahte hain.",
+        "proposal_used": "Yeh request pehle hi bheji ja chuki hai. Natija dekhne ke liye “My appointments” dekh lein.",
+        "proposal_expired": "Is confirmation ki muddat khatam ho gayi hai. Kuch change nahi kiya gaya. Barah-e-karam dobara kahein, main khali auqaat dobara dekh loon ga.",
+        "proposal_changed": "Jab se main ne dekha, woh waqt ya appointment badal chuki hai, is liye kuch change nahi kiya gaya. Maujooda auqaat yeh hain.",
         "pick_cancel": "Aap kaun si appointment cancel karna chahte hain? Neeche se ek chunein.", "pick_move": "Aap kaun si appointment move karna chahte hain? Neeche se ek chunein.",
         "not_found": "Is se milti koi appointment nahi mili. Jis ki baat kar rahe hain usay chunein:",
         "ask_time_for": "Aap {doctor} ke saath kaun sa waqt chahte hain? Neeche se khali waqt chunein ya khud likhein (misal: 10:30).",
@@ -157,111 +152,12 @@ def when_text(day: str, hhmm: str, language: str) -> str:
     return words(language)["when"].format(date=f"{d:%a} {d.day} {d:%b %Y}", time=hhmm)
 
 
-# ---------------------------------------------------------------- reading the patient's words
-def parse_time(text: str) -> str | None:
-    match = re.search(r"(?<![\d:])(\d{1,2}):(\d{2})\s*(am|pm)?\b", text.lower()) or re.search(r"(?<![\d:])(\d{1,2})()\s*(am|pm)\b", text.lower())
-    if not match:
-        return None
-    hour, minute, meridian = int(match.group(1)), int(match.group(2) or 0), match.group(3)
-    if meridian == "pm" and hour < 12:
-        hour += 12
-    if meridian == "am" and hour == 12:
-        hour = 0
-    return f"{hour:02d}:{minute:02d}" if hour < 24 and minute < 60 else None
-
-
-def parse_day(text: str, today: date) -> date | None:
-    lowered = text.lower()
-    iso = re.search(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)", lowered)
-    if iso:
-        try:
-            return date(int(iso.group(1)), int(iso.group(2)), int(iso.group(3)))
-        except ValueError:
-            return None
-    month_pattern = "|".join(MONTHS)
-    found = re.search(rf"(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?\s*({month_pattern})[a-z]*", lowered) or None
-    day_number = month_name = None
-    if found:
-        day_number, month_name = int(found.group(1)), found.group(2)
-    else:
-        found = re.search(rf"({month_pattern})[a-z]*\s*(\d{{1,2}})(?!\d)", lowered)
-        if found:
-            month_name, day_number = found.group(1), int(found.group(2))
-    if found:
-        try:
-            result = date(today.year, MONTHS[month_name], day_number)
-            return result if result >= today else date(today.year + 1, MONTHS[month_name], day_number)
-        except ValueError:
-            return None
-    if has_word(lowered, ("tomorrow", "kal", "کل")):
-        return today + timedelta(days=1)
-    if has_word(lowered, ("today", "aaj", "آج")):
-        return today
-    for name, index in WEEKDAYS.items():
-        if has_word(lowered, (name,)):
-            return today + timedelta(days=(index - today.weekday()) % 7)
-    return None
-
-
-def named_doctor(text: str, doctors: list[dict]) -> dict | None:
-    """The doctor the message names (by NAME only; a specialty alone is not enough). None unless exactly one matches."""
-    terms = [t for t in re.findall(r"[^\W\d_]+", text.lower()) if len(t) > 2 and t not in NOT_NAMES]
-    if not terms:
-        return None
-    hits = [d for d in doctors if any(t[:5] in d["name"].lower() for t in terms)]
-    return hits[0] if len(hits) == 1 else None
-
-
-def wants_all(lowered: str) -> bool:
-    return has_word(lowered, ALL_WORDS)
-
-
 def is_yes(lowered: str) -> bool:
     return lowered in YES or lowered.startswith(("yes,", "yes ", "haan,", "haan ", "جی،", "جی "))
 
 
 def is_no(lowered: str) -> bool:
     return lowered in NO or lowered.startswith(("no,", "no ", "nahi,", "nahi ", "نہیں،", "نہیں "))
-
-
-def intent_of(lowered: str) -> str | None:
-    reference = bool(re.search(r"\bapt-?\d+\b", lowered))
-    if has_word(lowered, CANCEL_WORDS) and (has_word(lowered, APPT_WORDS) or reference):
-        return "cancel_all" if wants_all(lowered) else "cancel"
-    if has_word(lowered, RESCHEDULE_WORDS) and (has_word(lowered, APPT_WORDS) or has_word(lowered, ("reschedule",))):
-        return "reschedule"
-    return None
-
-
-def name_terms(text: str) -> list[str]:
-    return [t for t in re.findall(r"[^\W\d_]+", text.lower()) if len(t) > 2 and t not in NOT_NAMES and t not in INTENT_WORDS]
-
-
-def match_appointments(user_text: str, appointments: list[dict], today: date):
-    """(matches, used): the appointments the words point at, and whether the words named anything specific
-    (booking no. like APT-0008, token like C-04, doctor name, date or time). A name / date / time that matches nothing gives NO match."""
-    lowered = user_text.lower()
-    matches, used = list(appointments), False
-    booking = re.search(r"\bapt-?0*(\d+)\b", lowered)
-    if booking:
-        used, matches = True, [a for a in matches if a["id"] == int(booking.group(1))]
-    token = re.search(r"(?<![\w-])([a-z])-?(\d{1,3})(?![\w:])", lowered)
-    if token and not booking:      # a token like C-04 or A025: compare letter + number, ignoring zeros and dashes
-        def key(value):
-            found = re.fullmatch(r"([a-z])-?0*(\d+)", (value or "").lower())
-            return (found.group(1), int(found.group(2))) if found else None
-        wanted = key(f"{token.group(1)}{token.group(2)}")
-        if any(key(a.get("token_no")) == wanted for a in appointments):
-            used, matches = True, [a for a in matches if key(a.get("token_no")) == wanted]
-    terms = [] if booking else name_terms(user_text)     # with an APT reference the other words only add wording (doctor, date, time), not meaning
-    if terms:
-        used, matches = True, [a for a in matches if any(t[:5] in a["doctor_name"].lower() for t in terms)]
-    day, hhmm = (None, None) if booking else (parse_day(user_text, today), parse_time(user_text))
-    if day:
-        used, matches = True, [a for a in matches if a["date"] == day.isoformat()]
-    if hhmm:
-        used, matches = True, [a for a in matches if a["time"] == hhmm]
-    return matches, used
 
 
 def appointment_view(a: dict) -> dict:
@@ -286,10 +182,6 @@ async def card_for(connector: HospitalConnector, doctor: dict, patient: int, day
     return doctor_card(doctor, found["date"], found["slots"])
 
 
-def doctors_reply(text: str, card: dict):
-    return text, {"type": "doctors", "doctors": [card], "booking_enabled": True}
-
-
 def detail_lines(language: str, doctor: str, department: str, day: str, hhmm: str, room: str) -> list[str]:
     w = words(language)
     lines = [f"{w['doctor']}: {doctor}"]
@@ -310,213 +202,6 @@ def issue_action(state: dict, action: str, params: dict, language: str, summary:
         actions.pop(next(iter(actions)))
     state.pop("portal_flow", None)
     return words(language)[f"working_{action}"], {"type": "portal_action", "action_id": action_id, "action": action, "params": params}
-
-
-# ---------------------------------------------------------------- the conversation
-async def handle(user_text: str, language: str, patient_id: str, state: dict, connector: HospitalConnector):
-    """(answer, structured, language) when this message belongs to booking / changing / cancelling, else None.
-    Short answers (yes / no / a number) are written in the language the conversation started in, even if they look like English."""
-    if not connector.configured or not str(patient_id).isdigit():
-        return None
-    flow = state.get("portal_flow")
-    short = norm(user_text)
-    tapped_card = bool(re.search(r"\bapt-?\d+\b", short))      # a tapped appointment card sends a message with the APT reference
-    if flow and flow.get("language") and (is_yes(short) or is_no(short) or tapped_card or re.fullmatch(r"\d{1,2}", short)):
-        language = flow["language"]
-    reply = await _handle(user_text, language, patient_id, state, connector)
-    if reply is None:
-        return None
-    if state.get("portal_flow") is not None:
-        state["portal_flow"].setdefault("language", language)
-    return (*reply, language)
-
-
-async def _handle(user_text: str, language: str, patient_id: str, state: dict, connector: HospitalConnector):
-    patient = int(patient_id)
-    lowered = norm(user_text)
-    today = connector.now().astimezone(KARACHI).date()
-    flow = state.get("portal_flow")
-    intent = intent_of(lowered)
-    answering_confirmation = bool(flow) and flow["step"] in CONFIRM_STEPS and (is_yes(lowered) or is_no(lowered))
-    if flow and (intent is None or answering_confirmation):
-        reply = await step(flow, user_text, lowered, language, patient, state, connector, today)
-        if reply is not None:
-            return reply
-        flow = state.get("portal_flow")
-    if intent:
-        state.pop("portal_flow", None)
-        return await start_change(intent, user_text, language, patient, state, connector, today)
-    if flow:
-        return None
-    return await maybe_book(user_text, lowered, language, patient, state, connector, today)
-
-
-def book_now(doctor: dict, day: date, slot: dict, language: str, state: dict):
-    """Doctor, day and time are all known: book at once (no yes / no). The portal still applies every rule."""
-    summary = {"doctor_name": doctor["name"], "department": doctor.get("department", ""), "date": day.isoformat(), "time": slot["time"], "room": slot.get("room_label", "")}
-    return issue_action(state, "book", {"doctor_id": doctor["id"], "date": day.isoformat(), "time": slot["time"]}, language, summary)
-
-
-async def book_or_ask(doctor: dict, day: date | None, hhmm: str | None, language: str, patient: int, state: dict, connector: HospitalConnector, today: date):
-    """Doctor known. With a time: book it (on the given day, or the first day it is free). Without a time: ask for it and show the free times."""
-    w = words(language)
-    if hhmm:
-        for candidate in ([day] if day else [today + timedelta(days=offset) for offset in range(MAX_ADVANCE_DAYS + 1)]):
-            slots = await to(connector.slots, doctor["id"], candidate, patient)
-            chosen = next((s for s in slots if s["time"] == hhmm), None)
-            if chosen:
-                return book_now(doctor, candidate, chosen, language, state)
-        return doctors_reply(w["slot_taken"].format(doctor=doctor["name"]), await card_for(connector, doctor, patient, day))
-    card = await card_for(connector, doctor, patient, day)
-    if not card["slots"]:
-        return doctors_reply(w["slot_taken" if day else "none_found"].format(doctor=doctor["name"]), card)
-    state["portal_flow"] = {"step": "book_time", "doctor": {k: doctor.get(k, "") for k in ("id", "name", "department", "specialty")}, "day": day.isoformat() if day else None, "tries": 0}
-    return doctors_reply(w["ask_time_for"].format(doctor=doctor["name"]), card)
-
-
-async def maybe_book(user_text, lowered, language, patient, state, connector, today):
-    """Typed booking request that names one doctor, e.g. \"Book Dr. Sana Malik on 2026-11-30 at 10:00\". A time is booked at once; no time: ask."""
-    if not has_word(lowered, BOOK_WORDS) or is_yes(lowered) or is_no(lowered):
-        return None
-    doctor = named_doctor(user_text, await to(connector.doctors))
-    if doctor is None:
-        return None
-    return await book_or_ask(doctor, parse_day(user_text, today), parse_time(user_text), language, patient, state, connector, today)
-
-
-async def start_change(intent: str, user_text: str, language: str, patient: int, state: dict, connector: HospitalConnector, today: date):
-    w = words(language)
-    appointments = await to(connector.appointments, patient)
-    if not appointments:
-        return w["no_appts"], None
-    matches, used = match_appointments(user_text, appointments, today)
-    if intent == "cancel_all":
-        chosen = matches if used else appointments          # "cancel all my appointments" / "cancel all with Dr. X" / "...on Monday"
-        if not chosen:
-            return pick_cards(w["not_found"], "cancel", appointments, state)
-        state["portal_flow"] = {"step": "confirm_cancel_all", "ids": [a["id"] for a in chosen], "tries": 0}
-        return w["confirm_cancel_all"].format(count=len(chosen)), {"type": "confirm_cancel_all", "appointments": [appointment_view(a) for a in chosen]}
-    if used and len(matches) == 1:
-        return await after_pick(intent, matches[0], language, patient, state, connector)
-    if not used and len(appointments) == 1:
-        return await after_pick(intent, appointments[0], language, patient, state, connector)
-    if used and not matches:
-        return pick_cards(w["not_found"], intent, appointments, state)
-    return pick_cards(w["pick_cancel"] if intent == "cancel" else w["pick_move"], intent, matches if used else appointments, state)
-
-
-def pick_cards(text: str, intent: str, appointments: list[dict], state: dict):
-    """The patient taps an appointment card instead of typing a number."""
-    state["portal_flow"] = {"step": "pick", "intent": intent, "ids": [a["id"] for a in appointments], "tries": 0}
-    return text, {"type": "appointment_pick", "action": intent, "appointments": [appointment_view(a) for a in appointments]}
-
-
-async def after_pick(intent: str, appointment: dict, language: str, patient: int, state: dict, connector: HospitalConnector):
-    w = words(language)
-    when = when_text(appointment["date"], appointment["time"], language)
-    if intent == "cancel":      # the appointment is clearly identified: cancel at once, no confirmation
-        summary = {"doctor_name": appointment["doctor_name"], "date": appointment["date"], "time": appointment["time"], "room": appointment["room"]}
-        return issue_action(state, "cancel", {"appointment_id": appointment["id"]}, language, summary)
-    state["portal_flow"] = {"step": "slot", "appointment": appointment, "tries": 0}
-    doctor = {"id": appointment["doctor_id"], "name": appointment["doctor_name"], "department": "", "specialty": ""}
-    card = await card_for(connector, doctor, patient, None, appointment["id"])
-    return doctors_reply(w["ask_slot"].format(doctor=appointment["doctor_name"], when=when), card)
-
-
-def retry(flow: dict, state: dict, text: str, language: str, lowered: str):
-    """Not understood: ask once more; if still not understood (or it is clearly a new booking request) leave the flow."""
-    if flow.get("tries", 0) >= 1 or has_word(lowered, BOOK_WORDS):
-        state.pop("portal_flow", None)
-        return None
-    flow["tries"] = flow.get("tries", 0) + 1
-    return text, None
-
-
-async def step(flow, user_text, lowered, language, patient, state, connector, today):
-    w = words(language)
-    name = flow["step"]
-    if name in ("confirm_cancel", "confirm_move", "confirm_cancel_all"):
-        if is_no(lowered):
-            state.pop("portal_flow", None)
-            return w["declined"], None
-        if not is_yes(lowered):
-            return retry(flow, state, w["reask"], language, lowered)
-        if name == "confirm_cancel_all":
-            current = {a["id"]: a for a in await to(connector.appointments, patient)}
-            ids = [i for i in flow["ids"] if i in current]
-            if not ids:
-                state.pop("portal_flow", None)
-                return w["no_appts"], None
-            return issue_action(state, "cancel_all", {"appointment_ids": ids}, language, {"count": len(ids), "appointments": [appointment_view(current[i]) for i in ids]})
-        appointment = flow["appointment"]
-        summary = {"doctor_name": appointment["doctor_name"], "date": appointment["date"], "time": appointment["time"], "room": appointment["room"]}
-        if name == "confirm_cancel":
-            return issue_action(state, "cancel", {"appointment_id": appointment["id"]}, language, summary)
-        summary |= {"old_date": appointment["date"], "old_time": appointment["time"], "date": flow["date"], "time": flow["time"], "room": flow["room"]}
-        return issue_action(state, "reschedule", {"appointment_id": appointment["id"], "date": flow["date"], "time": flow["time"]}, language, summary)
-
-    if name == "book_time":      # the patient was asked for a time with this doctor
-        if is_no(lowered):
-            state.pop("portal_flow", None)
-            return w["declined"], None
-        doctor = flow["doctor"]
-        said_day, hhmm = parse_day(user_text, today), parse_time(user_text)
-        if said_day is None and hhmm is None:
-            return retry(flow, state, w["ask_time_for"].format(doctor=doctor["name"]), language, lowered)
-        day = said_day or (date.fromisoformat(flow["day"]) if flow.get("day") else None)
-        return await book_or_ask(doctor, day, hhmm, language, patient, state, connector, today)
-
-    if name == "pick":
-        if is_no(lowered):
-            state.pop("portal_flow", None)
-            return w["declined"], None
-        current = {a["id"]: a for a in await to(connector.appointments, patient)}
-        options = [current[i] for i in flow["ids"] if i in current]
-        if flow["intent"] == "cancel" and wants_all(lowered) and options:
-            state["portal_flow"] = {"step": "confirm_cancel_all", "ids": [a["id"] for a in options], "tries": 0}
-            return w["confirm_cancel_all"].format(count=len(options)), {"type": "confirm_cancel_all", "appointments": [appointment_view(a) for a in options]}
-        chosen = None
-        number = re.fullmatch(r"(?:no\.?\s*|number\s*|#)?(\d{1,2})", lowered)
-        if number and 1 <= int(number.group(1)) <= len(options):
-            chosen = options[int(number.group(1)) - 1]
-        else:
-            matches, used = match_appointments(user_text, options, today)
-            if used and len(matches) == 1:
-                chosen = matches[0]
-        if chosen is None:
-            return retry(flow, state, w["reask_pick"], language, lowered)
-        return await after_pick(flow["intent"], chosen, language, patient, state, connector)
-
-    if name == "slot":
-        if lowered in NO:
-            state.pop("portal_flow", None)
-            return w["declined"], None
-        appointment = flow["appointment"]
-        doctor = {"id": appointment["doctor_id"], "name": appointment["doctor_name"], "department": "", "specialty": ""}
-        day, hhmm = parse_day(user_text, today), parse_time(user_text)
-        if has_word(lowered, ("first", "earliest", "pehla", "جلد")) or (day is None and hhmm is None):
-            if not has_word(lowered, ("first", "earliest", "pehla", "جلد")):
-                return retry(flow, state, w["ask_slot"].format(doctor=appointment["doctor_name"], when=when_text(appointment["date"], appointment["time"], language)), language, lowered)
-            card = await card_for(connector, doctor, patient, None, appointment["id"])
-            if not card["slots"]:
-                return doctors_reply(w["none_found"].format(doctor=doctor["name"]), card)
-            day, hhmm = date.fromisoformat(card["date"]), card["slots"][0]
-        if hhmm is None:
-            card = await card_for(connector, doctor, patient, day, appointment["id"])
-            return doctors_reply(w["ask_time"].format(date=when_text(day.isoformat(), "", language).split(",")[0].split("،")[0]) if card["slots"] else w["slot_taken"].format(doctor=doctor["name"]), card)
-        days = [day] if day else [today + timedelta(days=i) for i in range(MAX_ADVANCE_DAYS + 1)]
-        for candidate in days:
-            slots = await to(connector.slots, doctor["id"], candidate, patient, appointment["id"])
-            match = next((s for s in slots if s["time"] == hhmm), None)
-            if match:
-                flow.update({"step": "confirm_move", "date": candidate.isoformat(), "time": hhmm, "room": match["room_label"], "tries": 0})
-                old, new = when_text(appointment["date"], appointment["time"], language), when_text(candidate.isoformat(), hhmm, language)
-                return w["confirm_move"].format(doctor=appointment["doctor_name"], old=old, new=new), {"type": "confirm", "action": "reschedule", "appointment": {
-                    "doctor_name": appointment["doctor_name"], "old_date": appointment["date"], "old_time": appointment["time"], "date": candidate.isoformat(), "time": hhmm, "room": match["room_label"]}}
-        card = await card_for(connector, doctor, patient, day, appointment["id"])
-        return doctors_reply(w["slot_taken"].format(doctor=doctor["name"]), card)
-    state.pop("portal_flow", None)
-    return None
 
 
 # ---------------------------------------------------------------- the outcome reported by the portal page
@@ -578,7 +263,6 @@ async def build_outcome(state: dict, action_id: str, ok: bool, data: dict | None
                 doctor_id, ignore = (current["doctor_id"], current["id"]) if current else (None, None)
             same = [a for a in mine if a["doctor_id"] == doctor_id and a["id"] != ignore]
             if same:
-                state["portal_flow"] = {"step": "pick", "intent": "cancel", "ids": [a["id"] for a in same], "tries": 0, "language": language}
                 return w["limit_pick"].format(doctor=same[0]["doctor_name"]), {"type": "appointment_pick", "action": "cancel", "appointments": [appointment_view(a) for a in same]}, language
         except Exception:
             pass
@@ -593,7 +277,6 @@ async def build_outcome(state: dict, action_id: str, ok: bool, data: dict | None
                 if current is None:
                     return answer, None, language
                 doctor_id, name, ignore = current["doctor_id"], current["doctor_name"], current["id"]
-                state["portal_flow"] = {"step": "slot", "appointment": current, "tries": 0}
             card = await card_for(connector, {"id": doctor_id, "name": name, "department": summary.get("department", ""), "specialty": ""}, int(patient_id), None, ignore)
             answer, structured = f"{answer}\n{w['retry_slot']}", {"type": "doctors", "doctors": [card], "booking_enabled": True}
         except Exception:

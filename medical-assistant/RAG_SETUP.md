@@ -14,7 +14,7 @@ Until you complete steps 2 to 5 below, nobody should claim semantic RAG is verif
 
 ## What changed
 
-Only the retrieval component. `recommend.py`, `knowledge_base.json`, the doctor/slot lookup, doctor cards, emergency handling and the API are untouched.
+Only the retrieval component. `knowledge_base.json`, the doctor/slot lookup, doctor cards, emergency handling and the API are untouched.
 
 | File | Role |
 |---|---|
@@ -56,7 +56,7 @@ Step 2 prints the model load time, passage count, and a three-query self-test th
 
 ### Step 4: calibration (important)
 
-`recommend.py` treats a retrieval score of 0.3 or more as confident. e5 cosine similarities are bunched high, so `retrieve.py` rescales them: `(cosine - FLOOR) / (CEIL - FLOOR)`, clamped to 0..1. The defaults (0.80 and 0.92, so "confident" is cosine 0.836) are **a guess made without the model**. `python -m app.rag.probe` measures the real gap between medical and non-medical text and prints the two values to use, for example:
+The old `recommend.py` (removed in phase 6b) treated a retrieval score of 0.3 or more as confident. e5 cosine similarities are bunched high, so `retrieve.py` rescales them: `(cosine - FLOOR) / (CEIL - FLOOR)`, clamped to 0..1. The defaults (0.80 and 0.92, so "confident" is cosine 0.836) are **a guess made without the model**. `python -m app.rag.probe` measures the real gap between medical and non-medical text and prints the two values to use, for example:
 
 ```
 RAG_SCORE_FLOOR=0.790
@@ -65,7 +65,7 @@ RAG_SCORE_CEIL=0.92
 
 Set them in the environment (or `medical-assistant/.env`) of the server and of pytest. If the probe prints "no clean gap", tell me and we will tune the knowledge-base aliases or the approach. Do not just push the numbers around.
 
-**Existing tests with the model installed:** once the model and index exist, the original tests (`test_recommend.py` and others) go through the vector path too, so they depend on this calibration. If one fails after you install the model, it is almost certainly calibration; recalibrate before suspecting the code.
+**Existing tests with the model installed:** once the model and index exist, the knowledge-base tests go through the vector path too, so they depend on this calibration. If one fails after you install the model, it is almost certainly calibration; recalibrate before suspecting the code.
 
 ## Running and logging
 
@@ -103,6 +103,10 @@ docker compose restart api
 ```
 
 Until that command succeeds, the container runs on the keyword fallback and logs `method=keyword_fallback`. Check with `docker compose logs api | grep "RAG retrieval"`. The container needs internet access to huggingface.co for that one command.
+
+## Record search index (phase 6)
+
+Separate from the knowledge-base index. After `python -m app.rag.index` has downloaded the model, build the record and doctor collections with `python -m app.record_sync` (needs `HOSPITAL_DATABASE_URL`), then set `RECORD_SEARCH_ENABLED=true`. Re-run it on a schedule. `python -m app.record_sync --check` shows how many vectors each collection holds without loading the model. `RECORD_SEARCH_MIN_SCORE` is not calibrated for the real model yet: leave it at 0 until you have looked at real scores.
 
 ## Safety notes
 

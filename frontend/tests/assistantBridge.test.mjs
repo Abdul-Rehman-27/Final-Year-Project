@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACTION_REQUEST, ACTION_RESULT, parseActionRequest, rejectedAction, runAction } from "../src/utils/assistantBridge.js";
+import { ACTION_REQUEST, ACTION_RESULT, OPEN_REPORT, parseActionRequest, parseOpenReport, rejectedAction, reportImagePath, runAction } from "../src/utils/assistantBridge.js";
 
 const ask = (action, params, extra = {}) => ({ type: ACTION_REQUEST, requestId: "r1", action, params, ...extra });
 
@@ -51,4 +51,18 @@ test("cancel_all accepts 1-20 valid ids, removes duplicates and cancels each one
   const service = { cancelAppointment: async (id) => { if (id === 5) throw Object.assign(new Error("locked"), { status: 409, code: "APPOINTMENT_LOCKED" }); return { id }; } };
   const result = await runAction(parseActionRequest(ask("cancel_all", { appointment_ids: [4, 5, 6] })), service);
   assert.deepEqual(result, { type: ACTION_RESULT, requestId: "r1", ok: false, cancelledIds: [4, 6], failed: [{ id: 5, code: "APPOINTMENT_LOCKED" }] });
+});
+
+test("open-report accepts only a whole number above 0 and reads nothing else", () => {
+  assert.equal(parseOpenReport({ type: OPEN_REPORT, reportId: 12 }), 12);
+  assert.equal(parseOpenReport({ type: OPEN_REPORT, reportId: 12, patientId: 5, url: "https://evil.example" }), 12);
+  for (const bad of [null, undefined, {}, { type: "other", reportId: 1 }, { type: OPEN_REPORT }, { type: OPEN_REPORT, reportId: 0 }, { type: OPEN_REPORT, reportId: -3 },
+    { type: OPEN_REPORT, reportId: "7" }, { type: OPEN_REPORT, reportId: 1.5 }, { type: OPEN_REPORT, reportId: NaN }, { type: OPEN_REPORT, reportId: Infinity }, { type: OPEN_REPORT, reportId: [7] }]) {
+    assert.equal(parseOpenReport(bad), null);
+  }
+});
+
+test("the report image page is the radiology report print route with the checked id", () => {
+  assert.equal(reportImagePath(12), "/patient/print/radiology-report?id=12");
+  assert.equal(OPEN_REPORT, "medical-assistant-open-report");
 });

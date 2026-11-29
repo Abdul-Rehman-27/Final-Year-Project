@@ -29,3 +29,39 @@ Search the code for `CHANGED` / `NEW:` comments to find every edit.
 - Backend: `pytest tests` -> 205 passed. Frontend: `npm test` 38 passed, `vite build` OK.
 - Printed the doctor prescription, draft, patient profile, and the patient token/prescription pages to PDF in headless Chromium: 1 page each, content present; both QR codes decoded back to the expected values.
 - NOT verified: Brave's own print dialog on your machine (see the note in the chat reply).
+
+# Phase 5 (patient records in the chat) and test fixes (29 Nov 2026)
+| File | What changed |
+|---|---|
+| `backend/app/api/v1/routes/doctor_allergies.py` | `report_card()` used `db.scalars()` on a 3-column select; now `db.execute()` |
+| `medical-assistant/backend/app/summarizer/pipeline.py` | Docstring no longer contains the word `no_timeout` (a test forbids it in the source) |
+| `frontend/src/pages/doctor/DoctorPatientProfile.jsx` | Allergies card + Edit allergies button using `AllergyEditor` |
+| `medical-assistant/backend/app/hospital_connector.py` | `lab_reports`, `lab_report`, `prescriptions`, `allergies` (patient id from the server, ready reports only, no file bytes, no allergy history) |
+| `medical-assistant/backend/app/records.py` (new) | Three lab rules, wording in 3 languages, texts for reports, prescriptions, allergies |
+| `medical-assistant/backend/app/tools.py` | 4 record tools (portal mode only), `record_reply`, rules text, `FACT_TOOLS` |
+| `medical-assistant/frontend/src/components/RecordCards.jsx` (new), `EmbeddedMessage.jsx`, `lib/portalBridge.js` | `lab_report` card with View report image button, `openReportImage` |
+| `frontend/src/utils/assistantBridge.js`, `pages/dashboards/PatientChat.jsx` | `medical-assistant-open-report` message: whole number above 0 only, opens the radiology report page |
+| Tests | `test_records.py` (27), `assistantBridge.test.mjs` (+2), `e2e/assistant_lab_report_check.py` |
+
+## Phase 6 part 1: record search by meaning (agent plan)
+| File | What changed |
+|---|---|
+| `medical-assistant/backend/app/rag/records_store.py` (new) | Two Chroma collections (patient records, doctor directory), patient filter required, hit owner re-checked, id detector |
+| `medical-assistant/backend/app/record_search.py` (new) | Search service: id refusal, database re-check of every hit, text built from database rows, counts-only logs |
+| `medical-assistant/backend/app/record_sync.py` (new) | `python -m app.record_sync`: Postgres to vectors, removes vectors of records no longer visible |
+| `medical-assistant/backend/app/hospital_connector.py` | `searchable_records`, `verify_records`, `only_ids` on `lab_reports` / `prescriptions` |
+| `medical-assistant/backend/app/tools.py`, `api.py`, `core.py`, `records.py` | Tools `search_my_records`, `search_doctors`; settings `RECORD_SEARCH_*`; wording in 3 languages (Urdu drafts) |
+
+
+## Phase 6b (29 Nov 2026): the old rule chain is removed, the agent is the chat
+| File | What changed |
+|---|---|
+| `medical-assistant/backend/app/api.py` | Deleted `no_data_for`, `connector_reply`, `recommend_reply`, `classify_intent`, `connector_intent_by_rules`, `pick_doctors`, `requested_day`, `build_connector_reply`, the word lists, the local `pending_booking` branch and the old record/triage branches of `send_message` (1010 -> about 720 lines). `send_message` now: save, detect language, `agent_reply` (or `triage_reply` when `AGENT_ENABLED=false`), save. Kept `doctor_matches` (standalone doctors table, used by the `find_doctors` tool), `doctor_list`, `find_patient_facts`. |
+| `medical-assistant/backend/app/portal_flow.py` | 613 -> 284 lines: removed the parser and state machine (`handle`, `step`, `match_appointments`, `parse_day` ...). Kept wording tables, `issue_action`, `build_outcome`, `is_yes` / `is_no`. |
+| `medical-assistant/backend/app/recommend.py`, `tests/test_recommend.py`, `tests/test_connector_chat.py` | Deleted. |
+| `app/core.py`, `docker-compose.yml`, `.env.example`, `DOCKER.md`, `RUN_STEPS.md` | `AGENT_ENABLED` default is now true. false = triage-only. |
+| `app/llm.py` | `ModelOutputRejected` (Groq 400 `json_validate_failed`); error text now includes Groq's short error code, never the message. |
+| `app/agent.py` | A provider-rejected JSON counts as malformed output (one retry). New optional `review` hook: one re-ask when a plain answer promised a lookup but no tool ran (spike case `orthopedic`). Ceiling is now AGENT_MAX_STEPS + 2 model calls. |
+| `app/tools.py`, `app/proposals.py` | `tool_review_note`; new `propose_cancel_all` tool and `cancel_all` proposal (the old "cancel all" lived only in the removed parser). |
+| `spike/agent_spike.py` | Passes the same `review` hook as the chat. |
+| tests | `test_portal_flow.py` rewritten for the agent (12 tests); new agent tests for rejected JSON and the re-ask; `test_send_message.py`, `test_agent_guards.py`, `test_agent_config.py`, `test_rag_vector.py` updated. Assistant suite: 253 pass. |

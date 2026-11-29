@@ -8,13 +8,16 @@ import Button from "../../components/common/Button.jsx";
 import Card from "../../components/common/Card.jsx";
 import Modal from "../../components/common/Modal.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import AllergyEditor from "../../components/doctor/AllergyEditor.jsx";
 import PrescriptionDetail from "../../components/doctor/PrescriptionDetail.jsx";
 import { LoadState, Status } from "../../components/doctor/DoctorCommon.jsx";
 import { useDoctorContext } from "../../context/DoctorContext.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { doctorPortalService } from "../../services/doctorPortalService.js";
 import { printPatientProfile } from "../../components/doctor/print/PrintDocuments.jsx";
+import { allergyCardState } from "../../utils/allergyRules.js";
 import { formatDate, formatShort } from "../../utils/datetime.js";
+import { fill } from "../../utils/format.js";
 
 function appointmentVisitStatus(appointment) {
   if (["completed", "incomplete", "in_progress"].includes(appointment.visit_status)) return appointment.visit_status;
@@ -40,6 +43,21 @@ export default function DoctorPatientProfile() {
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(0);
   const [selectedPrescription, setSelectedPrescription] = useState(null);
+  // Allergies load from their own endpoint so the profile shows even if this call fails.
+  const [allergyData, setAllergyData] = useState(null);
+  const [allergyError, setAllergyError] = useState(null);
+  const [editorOpen, setEditorOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setAllergyData(null);
+    setAllergyError(null);
+    setEditorOpen(false);
+    doctorPortalService.getAllergies(patientId)
+      .then((result) => { if (active) setAllergyData(result); })
+      .catch((requestError) => { if (active) setAllergyError(requestError); });
+    return () => { active = false; };
+  }, [patientId, retry]);
 
   useEffect(() => {
     let active = true;
@@ -89,6 +107,37 @@ export default function DoctorPatientProfile() {
             <Link to={summary}><Button variant="secondary" fullWidth={false}>{t("doctor.profile.history")}</Button></Link>
             <Button fullWidth={false} onClick={() => printPatientProfile(patient, doctor, hospital)}>{t("doctor.profile.print")}</Button>
           </div>
+        </Card>
+
+        <Card className="mb-5 min-w-0 p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-xl font-black">{t("doctor.summary.allergies")}</h2>
+            <Button size="sm" variant="secondary" fullWidth={false} disabled={!allergyData} onClick={() => setEditorOpen(true)}>{t("doctor.allergy.edit")}</Button>
+          </div>
+          {allergyError ? <Alert>{t("doctor.allergy.loadFailed")}</Alert> : !allergyData ? (
+            <p className="animate-pulse text-ink-muted">{t("common.loading")}</p>
+          ) : (() => {
+            const state = allergyCardState(allergyData);
+            if (state === "rows") return (
+              <ul className="divide-y divide-line">
+                {allergyData.items.map((row) => (
+                  <li key={row.id} className="py-2 first:pt-0 last:pb-0" dir="auto">
+                    <span className="font-bold">{row.substance}</span>
+                    {row.severity && <span> · {t(`doctor.allergy.severities.${row.severity}`)}</span>}
+                    {row.reaction && <span className="text-ink-muted"> · {row.reaction}</span>}
+                  </li>
+                ))}
+              </ul>
+            );
+            if (state === "none") return <>
+              <p className="font-bold">{t("doctor.allergy.noKnown")}</p>
+              <p className="mt-1 text-ink-muted">{fill(t("doctor.allergy.noKnownConfirmed"), { who: allergyData.status?.confirmed_by_name || "—", date: formatShort(allergyData.status?.confirmed_at, lang, hospital?.timezone) })}</p>
+            </>;
+            return <>
+              <p className="font-bold">{t("doctor.common.notRecorded")}</p>
+              <p className="mt-1 text-ink-muted">{t("doctor.common.askPatient")}</p>
+            </>;
+          })()}
         </Card>
 
         <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(280px,1fr)_minmax(0,2fr)]">
@@ -149,6 +198,15 @@ export default function DoctorPatientProfile() {
         )}
       </>}
     </LoadState>}
+
+    <AllergyEditor
+      open={editorOpen}
+      patientId={patientId}
+      data={allergyData}
+      timeZone={hospital?.timezone}
+      onChanged={setAllergyData}
+      onClose={() => setEditorOpen(false)}
+    />
 
     <Modal open={!!selectedDetail} title={selectedDetail?.rx_no || t("doctor.profile.prescriptions")} onClose={() => setSelectedPrescription(null)}>
       {selectedDetail && <PrescriptionDetail detail={selectedDetail} showActions={false} durationText={`${selectedDetail.duration_days} ${t("doctor.profile.days")}`} />}

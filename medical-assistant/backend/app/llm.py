@@ -10,11 +10,25 @@ class GroqAPIError(Exception):
     pass
 
 
+class ModelOutputRejected(GroqAPIError):
+    """Groq answered 400 because the model's own output was not valid JSON (code json_validate_failed). Nothing is wrong with the request:
+    the agent loop treats it like malformed output (one retry), and `chat` still falls back to the local model as for any API error."""
+
+
 def _error_text(response):
     try:
         return str(response.json().get("error", {}).get("message", response.text)).lower()
     except Exception:
         return response.text.lower()
+
+
+def _error_code(response):
+    """Groq's short error code (for example json_validate_failed). Never the message or the failed generation: they can hold patient text."""
+    try:
+        error = response.json().get("error", {})
+        return str(error.get("code") or error.get("type") or "")[:60]
+    except Exception:
+        return ""
 
 
 def _token_limit(text):
@@ -34,7 +48,10 @@ async def groq_chat(messages, max_tokens=1500, json_mode=False, model=None, time
         message = _error_text(response)
         if _token_limit(message):
             raise TokenLimitReached(message)
-        raise GroqAPIError(f"GroqCloud request failed ({response.status_code}).")
+        code = _error_code(response)
+        if response.status_code == 400 and code == "json_validate_failed":
+            raise ModelOutputRejected(f"GroqCloud request failed ({response.status_code}, {code}).")
+        raise GroqAPIError(f"GroqCloud request failed ({response.status_code}{', ' + code if code else ''}).")
     payload = response.json()
     choice = payload["choices"][0]
     return {"text": choice["message"]["content"], "usage": payload.get("usage", {}), "provider": "groq", "model": model, "finish_reason": choice.get("finish_reason")}

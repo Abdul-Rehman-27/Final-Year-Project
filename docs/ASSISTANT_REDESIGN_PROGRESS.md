@@ -32,3 +32,33 @@ Portal backend: `reply_to` on `ChatMessage` model, `SendMessage` schema, route f
 
 ## Not verified
 No npm/pip packages or network in the working environment, so nothing was built or run. Only Python files were compile-checked and JSX bracket-balance checked.
+
+## Agent plan (MEDICAL_ASSISTANT_AGENT_IMPLEMENTATION_PLAN.md): Phase 0 and Phase 1 (29 Nov 2026)
+Full details, baseline numbers and open questions are in `BACKEND_HANDOFF.md`.
+- Phase 0 (done): `AGENT_ENABLED=false`, `AGENT_MAX_STEPS=4` (allowed 1-8), `AGENT_PROPOSAL_TTL_SECONDS=600` in `medical-assistant/backend/app/core.py`, `docker-compose.yml`, `.env.example`, `DOCKER.md`. Nothing reads `AGENT_ENABLED` yet; the old chat is unchanged.
+- Phase 1 (loop done, spike and portal guard still open): new `medical-assistant/backend/app/agent.py` (JSON loop, schema validation, one retry, step cap, logs without patient text), tests in `tests/test_agent.py` and `tests/test_agent_config.py`. `api.py` does not import it yet.
+
+## Agent plan: Phase 1 guard and Phase 2 (read-only agent) (29 Nov 2026, second chat)
+Details in `BACKEND_HANDOFF.md`.
+- Owner decisions: lab `ready` guard = service function `mark_report_ready()` (option B); patient-record tools only when `portal_on`; `AGENT_PROPOSAL_TTL_SECONDS` limited to 30-600.
+- Portal: new `backend/app/services/lab_reports.py` (`mark_report_ready`, `ReportNotReadyError`) and `backend/tests/test_lab_reports.py` (10 tests). No route calls it yet because no route sets `ready`.
+- Assistant: new `app/tools.py` (find_doctors, get_slots, next_slots, get_hospital_info, my_appointments, card assembler); `api.py` `send_message` runs the agent when `AGENT_ENABLED=true` (old chain untouched when false); `EmbeddedMessage.jsx` shows doctor cards under a triage card. Tests: `test_tools.py`, `test_agent_guards.py`.
+- Not run: e2e scripts, frontend build, the model spike. Not updated: the two e2e scripts named in the plan.
+
+## Agent plan: spike fixes and Phase 3 (booking tools) (29 Nov 2026, third chat)
+Details in `BACKEND_HANDOFF.md` ("THIRD CHAT").
+- Spike fixes applied (prompt rules in `tools.AGENT_RULES` plus a server guard `ungrounded_facts`); spike script now has 22 cases and more checks. **The real Groq re-run was not possible here (no network): run it and send `spike_report.json`.** Ollama stays skipped.
+- Phase 3 done in backend code: `app/proposals.py`, `propose_book` / `propose_reschedule` / `propose_cancel` (portal mode only), confirmation decided by the server (typed yes / no or the fixed message `Confirm proposal <id>`), 600 s expiry on the server clock, `used` flag set before the portal action is issued. 22 new tests; 148 assistant tests pass.
+- Not done: Confirm button in the frontend (typed yes works), e2e run, frontend build, portal tests, `test_rag_vector.py`.
+
+## Agent plan: Phase 4 (allergies and the doctor summary) (29 Nov 2026, fourth chat)
+Details in `BACKEND_HANDOFF.md` ("FOURTH CHAT"). Code and tests written for the portal (allergy tables, audit trail, routes, report cards, relaxed lab access, summary timeout 504), the assistant (whole-record summary, allergies, report numbers, no file bytes, deadline) and the doctor frontend (allergy editor, report cards, summary states, PDF preview). Not run (no network or packages here) except 5 node tests. No Edit allergies button on the patient profile page yet.
+
+## Agent plan: Phase 5 (records and report image in the chat) (29 Nov 2026, fifth chat)
+Code, tests and e2e done (details in `BACKEND_HANDOFF.md`, "FIFTH CHAT"). The text the patient reads for a record is built from database rows in `app/records.py`, never from model text. Not done: real-model spike re-run, Urdu / Roman Urdu review, Phase 6.
+
+## Agent plan: Phase 6, part 1 (record search with isolation) (29 Nov 2026, sixth chat)
+Details in `BACKEND_HANDOFF.md` ("SIXTH CHAT"). New: `app/rag/records_store.py`, `app/record_search.py`, `app/record_sync.py`, tools `search_my_records` and `search_doctors` (off by default, `RECORD_SEARCH_ENABLED`), connector `searchable_records` / `verify_records`, 48 tests in `tests/test_record_search.py`. NOT done: removing the old rule chain (the plan requires a clean full run with the agent on first).
+
+## Agent plan: Phase 6b (remove the old chain) (29 Nov 2026, seventh chat)
+Old rule chain and `recommend.py` removed, `portal_flow` parser removed, agent is the default. "Cancel all" now goes through the `propose_cancel_all` tool. Details in `BACKEND_HANDOFF.md` ("SEVENTH CHAT").
