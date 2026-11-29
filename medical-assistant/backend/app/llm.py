@@ -60,8 +60,11 @@ async def ollama_chat(messages, max_tokens=700, json_mode=False, selected_model=
 
 
 async def chat(messages, max_tokens=700, json_mode=False, provider="groq", groq_model=None, ollama_model=None, auto_fallback=True, no_timeout=False):
-    groq_timeout = None if no_timeout else 90
-    ollama_timeout = None if no_timeout else 120
+    # The tiny language / intent checks (a few tokens) should fail fast. The real answer (disease prediction: up to 2000 tokens of structured
+    # output from a reasoning model) keeps the original generous waits (Groq 90 s, local model 120 s): cutting them to 25 s made predictions fail.
+    small = max_tokens <= 100
+    groq_timeout = None if no_timeout else (25 if small else 90)
+    ollama_timeout = None if no_timeout else (30 if small and provider != "ollama" else 120)
     if provider == "ollama":
         result = await ollama_chat(messages, max_tokens, json_mode, ollama_model, ollama_timeout)
         result["fallback_used"] = False

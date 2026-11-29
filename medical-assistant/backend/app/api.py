@@ -15,7 +15,7 @@ from pypdf import PdfReader
 
 from app import db
 from app.core import settings
-from app import portal_flow
+from app import portal_flow, recommend
 from app.hospital_connector import KARACHI, HospitalConnector
 from app.llm import chat, connectivity
 from app.security import require_scope
@@ -43,6 +43,11 @@ SYMPTOM_TERMS = (
 )
 NO_REPLY_MESSAGE = "I couldn't generate a reply just now. Please try sending your message again."
 MODEL_DOWN_MESSAGE = "I can't reach the medical assistant model right now. Please try again shortly."
+
+
+class RenameConversation(BaseModel):
+    patient_id: str = Field(min_length=1, max_length=128)
+    title: str = Field(min_length=1, max_length=160)
 
 
 class NewConversation(BaseModel):
@@ -252,6 +257,19 @@ def connector_intent_by_rules(text: str) -> str | None:
     return None
 
 
+# Option 2 (fewer model calls): greetings / thanks and long clinical text are never a hospital-info or doctor lookup, so the intent model is skipped.
+CHITCHAT = frozenset("hi hii hello hey hye hy salam salaam assalamualaikum thanks thank thx shukriya shukria ok okay bye goodbye yes no hmm".split())
+LONG_CLINICAL_TEXT = 400
+
+
+def needs_intent_model(text: str) -> bool:
+    lowered = text.lower().strip(" .!?")
+    if len(lowered) <= 3 or len(lowered) > LONG_CLINICAL_TEXT:
+        return False
+    words = re.findall(r"[\w']+", lowered)
+    return not (words and all(word in CHITCHAT for word in words))
+
+
 async def classify_intent(text: str, **model_options) -> str:
     """Model fallback for a message the word rules cannot place. Returns hospital_info, doctor_lookup or other."""
     prompt = (
@@ -320,7 +338,7 @@ async def connector_reply(user_text: str, language: str, patient_id: str, model_
     try:
         intent = connector_intent_by_rules(user_text)
         lowered = user_text.lower()
-        if intent is None and len(lowered.strip()) > 3 and not has_term(lowered, SYMPTOM_TERMS) and not has_term(lowered, PATIENT_RECORD_TERMS):
+        if intent is None and needs_intent_model(user_text) and not has_term(lowered, SYMPTOM_TERMS) and not has_term(lowered, PATIENT_RECORD_TERMS):
             intent = await classify_intent(user_text, **model_options)
         if intent == "hospital_info":
             hospital = await asyncio.to_thread(connector.hospital)
@@ -344,6 +362,39 @@ async def connector_reply(user_text: str, language: str, patient_id: str, model_
         return build_connector_reply("doctor_lookup", language, None, cards)
     except Exception:
         logger.exception("Hospital connector failed; using the built-in flow")
+        return None
+
+
+async def recommend_reply(user_text: str, language: str, patient_id: str, conversation_id: str, model_options: dict):
+    """(answer, structured) for "which doctor should I see?", or None to use the normal flow.
+    Two-call pipeline: call 1 finds the condition, the knowledge base gives the specialty, the hospital database gives real doctors and slots."""
+    if not connector.configured or not recommend.is_recommendation_request(user_text):
+        return None
+    words = recommend.TEXT[language]
+    try:
+        context = recommend.symptom_context(get_history(conversation_id), user_text)
+        if not recommend.has_symptom_content(context):
+            return words["ask"], None
+        pick = await recommend.recommend_specialty(context, chat, model_options)
+        doctors = await asyncio.to_thread(connector.doctors)
+        chosen = recommend.doctors_for(pick["specialty"], doctors)
+        intro = words["intro"].format(specialty=pick["specialty"]) + (words["urgent"] if pick["urgency"] == "emergency" else "")
+        if not chosen:
+            chosen = recommend.doctors_for(recommend.GENERAL, doctors) or doctors
+            intro += " " + words["fallback"].format(specialty=pick["specialty"])   # same line: the chat card shows only the first line as its heading
+        if not chosen:
+            return words["none"], None
+        patient = int(patient_id) if str(patient_id).isdigit() else None
+        cards = []
+        for doctor in chosen[:6]:
+            found = await asyncio.to_thread(connector.next_slots, doctor["id"], patient) or {"date": "", "slots": []}
+            cards.append({**doctor, "date": found["date"], "slots": [slot["time"] for slot in found["slots"]][:6], "room": found["slots"][0]["room_label"] if found["slots"] else ""})
+        cards.sort(key=lambda card: (not card["slots"], card["date"] or "9999", card["slots"][0] if card["slots"] else ""))
+        text, structured = build_connector_reply("doctor_lookup", language, None, cards[:3])
+        structured["recommendation"] = {"specialty": pick["specialty"], "condition": pick["condition"], "urgency": pick["urgency"], "source": pick["source"]}
+        return f"{intro}\n{text}", structured
+    except Exception:
+        logger.exception("Doctor recommendation failed; using the normal flow")
         return None
 
 
@@ -447,10 +498,30 @@ def parse_structured_reply(text: str):
         "emergency": {"level": level, "reason": str(emergency.get("reason", "")).strip()[:300]},
         "follow_up_question": str(data.get("follow_up_question", "")).strip()[:300],
     }
-    # A medical reply with nothing in it is not useful.
+    # A medical reply with no sections is not useful, unless it carries a follow-up question
+    # (e.g. the patient just answered "yes"): then show that question as a plain message.
     if not (reply["symptoms"] or reply["condition"] or reply["possible_causes"] or reply["quick_tips"]):
+        if reply["follow_up_question"]:
+            return {"type": "message", "message": reply["follow_up_question"]}
         return None
     return reply
+
+
+def safe_fallback_text(raw_text: str) -> str:
+    """Text shown when the model reply could not be parsed. Raw JSON is never shown to the patient."""
+    stripped = raw_text.strip()
+    if stripped.startswith(("{", "[", "```")):
+        try:
+            data = json.loads(stripped.removeprefix("```json").removeprefix("```").removesuffix("```").strip())
+        except json.JSONDecodeError:
+            return NO_REPLY_MESSAGE
+        if isinstance(data, dict):
+            for key in ("message", "follow_up_question", "condition"):
+                value = str(data.get(key) or "").strip()
+                if value:
+                    return value.replace("**", "")
+        return NO_REPLY_MESSAGE
+    return raw_text
 
 
 def cause_text(item) -> str:
@@ -595,6 +666,32 @@ def list_sessions(patient_id: str):
     return [dict(row) for row in rows]
 
 
+@router.patch("/chat/sessions/{conversation_id}", dependencies=[Depends(require_scope("chat:write"))])
+def rename_session(conversation_id: str, payload: RenameConversation):
+    """NEW (step 5): the patient renames one of their own chats."""
+    title = " ".join(payload.title.split())[:160]
+    if not title:
+        raise HTTPException(422, "The title cannot be empty.")
+    with db.connect() as conn:
+        found = conn.execute("SELECT id FROM conversations WHERE id=? AND patient_id=?", (conversation_id, payload.patient_id)).fetchone()
+        if not found:
+            raise HTTPException(404, "Conversation not found.")
+        conn.execute("UPDATE conversations SET title=? WHERE id=?", (title, conversation_id))
+    return {"id": conversation_id, "title": title}
+
+
+@router.delete("/chat/sessions/{conversation_id}", dependencies=[Depends(require_scope("chat:write"))])
+def delete_session(conversation_id: str, patient_id: str):
+    """NEW (step 5): the patient deletes one of their own chats (its messages go with it)."""
+    with db.connect() as conn:
+        found = conn.execute("SELECT id FROM conversations WHERE id=? AND patient_id=?", (conversation_id, patient_id)).fetchone()
+        if not found:
+            raise HTTPException(404, "Conversation not found.")
+        conn.execute("DELETE FROM messages WHERE conversation_id=?", (conversation_id,))
+        conn.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
+    return {"deleted": True}
+
+
 @router.get("/chat/sessions/{conversation_id}", dependencies=[Depends(require_scope("chat:read"))])
 def get_session(conversation_id: str, patient_id: str):
     with db.connect() as conn:
@@ -638,7 +735,9 @@ async def send_message(conversation_id: str, payload: MessageRequest, request: R
         answer, structured, language = flow_reply
         hospital_reply = (answer, structured)
     else:
-        hospital_reply = None if pending_reply else await connector_reply(user_text, language, payload.patient_id, model_options)
+        hospital_reply = None
+        if not pending_reply:
+            hospital_reply = await recommend_reply(user_text, language, payload.patient_id, conversation_id, model_options) or await connector_reply(user_text, language, payload.patient_id, model_options)
     if hospital_reply is not None:
         answer, structured = hospital_reply
         if structured and structured.get("type") == "doctors":
@@ -725,8 +824,8 @@ async def send_message(conversation_id: str, payload: MessageRequest, request: R
             if structured:
                 answer = structured_to_text(structured, language)
             else:
-                # The model did not return usable JSON, so show its text as it is.
-                answer = raw_text or NO_REPLY_MESSAGE
+                # The model did not return a usable structured reply; show plain text, never raw JSON.
+                answer = safe_fallback_text(raw_text) if raw_text else NO_REPLY_MESSAGE
         except Exception:
             answer = MODEL_DOWN_MESSAGE
             result = {"provider": "none", "model": "none", "usage": {}}

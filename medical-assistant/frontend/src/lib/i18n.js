@@ -43,6 +43,19 @@ const DICTIONARY = {
     hospital_emergency: "Emergency",
     hospital_hours: "Hours",
     hospital_email: "Email",
+    errorSlow: "The assistant took too long to answer. Please try again.", retry: "Try again",
+    newChatLabel: "New chat", rename: "Rename", delete: "Delete", cancel: "Cancel", save: "Save", yesterday: "Yesterday", last7: "Previous 7 days", older: "Older",
+    chatMenu: "Chat options", renameLabel: "Chat name", deleteTitle: "Delete this chat?", deleteBody: "The chat and its messages will be removed.",
+    openHistory: "Open chat history", closeHistory: "Close chat history", sendLabel: "Send message", stopLabel: "Stop response", assistantName: "Medical assistant",
+    tokenNumber: "Token number", apptPatient: "Patient", apptDateTime: "Date and time", apptArrive: "Please arrive 15 minutes early and show this token at reception.", status_confirmed: "Confirmed", status_pending: "Pending",
+    printToken: "Print token", viewToken: "View token", cancelAppt: "Cancel", moveAppt: "Move", tapOne: "Tap the one you mean",
+    cancelAllYes: "Yes, cancel all", cancelAllNo: "No, keep them", cancelAllTitle: "These appointments will be cancelled", cancelledTitle: "Cancelled",
+    working: "Working on it…", suggestionsTitle: "Try asking",
+    sBookTitle: "Book an appointment", sBookSub: "Pick a doctor and a free time", sBookText: "I want to book an appointment",
+    sSymTitle: "Check my symptoms", sSymSub: "Possible causes and quick tips", sSymText: "I have a headache",
+    sDocTitle: "Find a doctor", sDocSub: "See doctors and their free times", sDocText: "Which doctors are available today?",
+    msgCancel: "Cancel appointment {ref} with {doctor} on {date} at {time}", msgMove: "Reschedule appointment {ref} with {doctor} on {date} at {time}",
+    sHospTitle: "Hospital information", sHospSub: "Hours, address and phone", sHospText: "What are the hospital timings and phone number?",
   },
   ur: {
     newChat: "+ نئی گفتگو",
@@ -86,6 +99,44 @@ const DICTIONARY = {
     hospital_email: "ای میل",
   },
 };
+
+// Step 5: wording for the new chat labels and cards. Cards follow the language of each assistant reply (English / Urdu / Roman Urdu); the rest of the page stays English / LTR.
+// NOTE: Urdu and Roman Urdu wording is final for this step but worth a native-speaker read before release.
+Object.assign(DICTIONARY.ur, {
+  errorSlow: "اسسٹنٹ نے جواب دینے میں بہت دیر لگائی۔ براہِ کرم دوبارہ کوشش کریں۔", retry: "دوبارہ کوشش کریں",
+  newChatLabel: "نئی گفتگو", rename: "نام تبدیل کریں", delete: "حذف کریں", cancel: "رہنے دیں", save: "محفوظ کریں", yesterday: "کل", last7: "پچھلے 7 دن", older: "پرانی",
+  chatMenu: "گفتگو کے اختیارات", renameLabel: "گفتگو کا نام", deleteTitle: "یہ گفتگو حذف کریں؟", deleteBody: "گفتگو اور اس کے پیغامات ہٹا دیے جائیں گے۔",
+  openHistory: "گفتگو کی تاریخ کھولیں", closeHistory: "گفتگو کی تاریخ بند کریں", sendLabel: "پیغام بھیجیں", stopLabel: "جواب روکیں", assistantName: "میڈیکل اسسٹنٹ",
+  tokenNumber: "ٹوکن نمبر", apptPatient: "مریض", apptDateTime: "تاریخ اور وقت", apptArrive: "براہِ کرم 15 منٹ پہلے پہنچیں اور استقبالیہ پر یہ ٹوکن دکھائیں۔", status_confirmed: "تصدیق شدہ", status_pending: "زیرِ التوا",
+  printToken: "ٹوکن پرنٹ کریں", viewToken: "ٹوکن دیکھیں", cancelAppt: "منسوخ کریں", moveAppt: "منتقل کریں", tapOne: "جس کی بات ہے اسے دبائیں",
+  cancelAllYes: "جی، سب منسوخ کریں", cancelAllNo: "نہیں، رہنے دیں", cancelAllTitle: "یہ اپائنٹمنٹس منسوخ ہوں گی", cancelledTitle: "منسوخ شدہ", working: "کام جاری ہے…", suggestionsTitle: "یہ پوچھ کر دیکھیں",
+  msgCancel: "اپائنٹمنٹ {ref} منسوخ کریں — {doctor}، {date}، {time}", msgMove: "اپائنٹمنٹ {ref} تبدیل کریں — {doctor}، {date}، {time}",
+  sBookTitle: "اپائنٹمنٹ بک کریں", sBookSub: "ڈاکٹر اور خالی وقت چنیں", sBookText: "میں اپائنٹمنٹ بک کرنا چاہتا ہوں",
+  sSymTitle: "علامات چیک کریں", sSymSub: "ممکنہ وجوہات اور فوری مشورے", sSymText: "مجھے سر درد ہے",
+  sDocTitle: "ڈاکٹر تلاش کریں", sDocSub: "ڈاکٹرز اور ان کے خالی اوقات دیکھیں", sDocText: "آج کون سے ڈاکٹر دستیاب ہیں؟",
+  sHospTitle: "ہسپتال کی معلومات", sHospSub: "اوقات، پتہ اور فون", sHospText: "ہسپتال کے اوقات اور فون نمبر کیا ہیں؟",
+});
+
+DICTIONARY.roman = {
+  errorSlow: "Assistant ne jawab dene mein bohat der lagayi. Barah-e-karam dobara koshish karein.", retry: "Dobara koshish karein",
+  newChatLabel: "Nayi guftagu", rename: "Naam badlein", delete: "Hatayein", cancel: "Rehne dein", save: "Mehfooz karein", yesterday: "Kal", last7: "Pichle 7 din", older: "Purani",
+  chatMenu: "Guftagu ke options", renameLabel: "Guftagu ka naam", deleteTitle: "Yeh guftagu hatayein?", deleteBody: "Guftagu aur us ke paigham hata diye jayenge.",
+  openHistory: "Guftagu ki tareekh kholein", closeHistory: "Guftagu ki tareekh band karein", sendLabel: "Paigham bhejein", stopLabel: "Jawab rokein", assistantName: "Medical assistant",
+  tokenNumber: "Token number", apptPatient: "Mareez", apptDateTime: "Tareekh aur waqt", apptArrive: "Barah-e-karam 15 minute pehle pohanchein aur reception par yeh token dikhayein.", status_confirmed: "Tasdeeq shuda", status_pending: "Zer-e-iltawa",
+  printToken: "Token print karein", viewToken: "Token dekhein", cancelAppt: "Cancel karein", moveAppt: "Move karein", tapOne: "Jis ki baat hai usay dabayein",
+  cancelAllYes: "Haan, sab cancel karein", cancelAllNo: "Nahi, rehne dein", cancelAllTitle: "Yeh appointments cancel hongi", cancelledTitle: "Cancel shuda", working: "Kaam jari hai…", suggestionsTitle: "Yeh poochh kar dekhein",
+  msgCancel: "Appointment {ref} cancel karein — {doctor}, {date}, {time}", msgMove: "Appointment {ref} reschedule karein — {doctor}, {date}, {time}",
+  sBookTitle: "Appointment book karein", sBookSub: "Doctor aur khali waqt chunein", sBookText: "Mujhe appointment book karni hai",
+  sSymTitle: "Alamaat check karein", sSymSub: "Mumkina wajohat aur fori mashwaray", sSymText: "Mujhe sar dard hai",
+  sDocTitle: "Doctor talash karein", sDocSub: "Doctors aur un ke khali auqat dekhein", sDocText: "Aaj kaun se doctor available hain?",
+  sHospTitle: "Hospital ki maloomat", sHospSub: "Auqat, pata aur phone", sHospText: "Hospital ke auqat aur phone number kya hain?",
+  bookNow: "Abhi book karein", nextSlot: "Agla waqt", noSlots: "Jald koi waqt khali nahi", slotsOn: "Khali auqat",
+  apptDoctor: "Doctor", apptDepartment: "Department", apptDate: "Tareekh", apptTime: "Waqt", apptRoom: "Kamra", apptToken: "Appointment token", apptBooking: "Booking number",
+  hospital_address: "Pata", hospital_phone: "Phone", hospital_emergency: "Emergency", hospital_hours: "Auqat", hospital_email: "Email",
+};
+
+/** Dictionary key for a reply's language ("urdu" / "roman" / anything else = English). */
+export const dictionaryFor = (language) => (language === "urdu" ? "ur" : language === "roman" ? "roman" : "en");
 
 export function useT(lang) {
   const table = DICTIONARY[lang] || DICTIONARY.en;

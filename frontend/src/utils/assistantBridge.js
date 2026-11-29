@@ -1,6 +1,6 @@
 // Step 4: the Medical Assistant (inside the iframe) asks this page to book / move / cancel an appointment.
 // The page does it with the signed-in patient's own session and the existing patient endpoints, so every portal rule
-// (30-day window, max 3 upcoming, slot recheck, ownership, token) is applied by the hospital backend, not by the assistant.
+// (30-day window, max 3 per doctor in 12 hours, slot recheck, ownership, token) is applied by the hospital backend, not by the assistant.
 export const ACTION_REQUEST = "medical-assistant-portal-action";
 export const ACTION_RESULT = "cityhospital-action-result";
 
@@ -20,6 +20,10 @@ export function parseActionRequest(data) {
     return { requestId, action, params: { appointment_id: params.appointment_id, date: params.date, time: params.time } };
   }
   if (action === "cancel" && id(params.appointment_id)) return { requestId, action, params: { appointment_id: params.appointment_id } };
+  // NEW: cancel several appointments the patient confirmed in one go (at most 20, each id checked).
+  if (action === "cancel_all" && Array.isArray(params.appointment_ids) && params.appointment_ids.length > 0 && params.appointment_ids.length <= 20 && params.appointment_ids.every(id)) {
+    return { requestId, action, params: { appointment_ids: [...new Set(params.appointment_ids)] } };
+  }
   return null;
 }
 
@@ -28,6 +32,17 @@ export async function runAction(request, service) {
   const reply = { type: ACTION_RESULT, requestId: request.requestId };
   try {
     const { action, params } = request;
+    if (action === "cancel_all") {   // one request per appointment, one after the other; the portal decides each one
+      const cancelled = [], failed = [];
+      for (const appointmentId of params.appointment_ids) {
+        try { await service.cancelAppointment(appointmentId); cancelled.push(appointmentId); }
+        catch (error) {
+          const unknown = error?.code === "NETWORK" || error?.code === "GENERIC" || !error?.status || error.status >= 500;
+          failed.push({ id: appointmentId, code: unknown ? "NO_RESPONSE" : String(error.code || "GENERIC") });
+        }
+      }
+      return { ...reply, ok: failed.length === 0, cancelledIds: cancelled, failed };
+    }
     const done = action === "book" ? await service.bookAppointment(params)
       : action === "reschedule" ? await service.rescheduleAppointment(params.appointment_id, { date: params.date, time: params.time })
         : await service.cancelAppointment(params.appointment_id);

@@ -15,7 +15,11 @@ from app.services.portal_core import KARACHI, as_utc, assign_token, local_day, u
 
 ACTIVE = ("pending", "confirmed")
 MAX_ADVANCE_DAYS = 30        # booking window (hospital-local calendar days from today)
-MAX_UPCOMING_ACTIVE = 3      # per patient (pending + confirmed, not yet started)
+# CHANGED (owner, 2026-11-28): the old "max 3 upcoming in total" rule is REPLACED by a per-doctor rule:
+# one patient may hold at most MAX_PER_DOCTOR_WINDOW active (pending / confirmed) appointments with the SAME doctor
+# inside any DOCTOR_WINDOW_HOURS-hour span (appointment times). Two visits exactly 12 h apart count as inside one span.
+MAX_PER_DOCTOR_WINDOW = 3
+DOCTOR_WINDOW_HOURS = 12
 # CHANGED: patients may edit / cancel at ANY time before check-in (the old 2-hour cutoff was removed).
 DEFAULT_SLOT_MINUTES = 30    # visit length when no schedule row exists for that weekday
 
@@ -142,18 +146,31 @@ def validate_slot(db: Session, patient: User, doctor_id: int, day_text: str, hhm
     return starts, room
 
 
-def upcoming_active_count(db: Session, patient_id: int) -> int:
-    now = utcnow()
-    return sum(1 for a in db.scalars(select(PortalAppointment).where(
-        PortalAppointment.patient_id == patient_id, PortalAppointment.status.in_(ACTIVE))).all() if as_utc(a.starts_at) > now)
+def doctor_window_full(db: Session, patient_id: int, doctor_id: int, starts: datetime, ignore_appointment_id: int | None = None) -> bool:
+    """True if adding a visit at `starts` would put more than MAX_PER_DOCTOR_WINDOW of this patient's active visits
+    with this doctor inside one DOCTOR_WINDOW_HOURS span (the visit being moved, if any, is ignored)."""
+    times = sorted(as_utc(a.starts_at) for a in db.scalars(select(PortalAppointment).where(
+        PortalAppointment.patient_id == patient_id, PortalAppointment.doctor_id == doctor_id, PortalAppointment.status.in_(ACTIVE),
+        PortalAppointment.id != (ignore_appointment_id or -1))).all())
+    times = sorted([*times, starts])
+    span, size = timedelta(hours=DOCTOR_WINDOW_HOURS), MAX_PER_DOCTOR_WINDOW + 1
+    return any(times[i + size - 1] - times[i] <= span for i in range(len(times) - size + 1))
+
+
+def same_doctor_appointments(db: Session, patient_id: int, doctor_id: int, near: datetime) -> list[PortalAppointment]:
+    """The patient's active visits with this doctor that are within the window of `near` (to tell the patient which to cancel)."""
+    span = timedelta(hours=DOCTOR_WINDOW_HOURS)
+    return [a for a in db.scalars(select(PortalAppointment).where(
+        PortalAppointment.patient_id == patient_id, PortalAppointment.doctor_id == doctor_id, PortalAppointment.status.in_(ACTIVE)).order_by(PortalAppointment.starts_at)).all()
+        if abs(as_utc(a.starts_at) - near) <= span]
 
 
 def book(db: Session, patient: User, doctor_id: int, day_text: str, hhmm: str, extra: dict | None = None, before_commit=None) -> PortalAppointment:
     """`extra` = additional appointment columns (follow-up fields); `before_commit(a)` runs in the same transaction
     (used to close a follow-up recommendation atomically with the booking)."""
     starts, room = validate_slot(db, patient, doctor_id, day_text, hhmm)
-    if upcoming_active_count(db, patient.id) >= MAX_UPCOMING_ACTIVE:
-        fail(409, "BOOKING_LIMIT_REACHED")
+    if doctor_window_full(db, patient.id, doctor_id, starts):
+        fail(409, "DOCTOR_LIMIT_REACHED")
     for _ in range(3):  # retry on token collisions between concurrent bookings
         a = PortalAppointment(patient_id=patient.id, doctor_id=doctor_id, starts_at=starts, status="confirmed",
                               visit_status="scheduled", room_label=room,
@@ -203,6 +220,8 @@ def reschedule(db: Session, a: PortalAppointment, doctor_id: int | None, day_tex
     patient = db.get(User, a.patient_id)
     new_doctor = doctor_id or a.doctor_id
     starts, room = validate_slot(db, patient, new_doctor, day_text, hhmm, ignore_appointment_id=a.id)
+    if doctor_window_full(db, patient.id, new_doctor, starts, ignore_appointment_id=a.id):
+        fail(409, "DOCTOR_LIMIT_REACHED")
     keep_token = new_doctor == a.doctor_id and local_day(a.starts_at) == parse_day(day_text)
     old_doctor, old_start = a.doctor_id, a.starts_at
     try:

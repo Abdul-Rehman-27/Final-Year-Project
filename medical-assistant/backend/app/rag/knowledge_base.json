@@ -1,0 +1,694 @@
+{
+ "departments": {
+  "Cardiology": [
+   "cardio",
+   "heart"
+  ],
+  "General Medicine": [
+   "general",
+   "internal",
+   "physician",
+   "family",
+   "medicine"
+  ],
+  "Pulmonology": [
+   "pulmo",
+   "chest",
+   "respiratory",
+   "lung"
+  ],
+  "ENT": [
+   "ent",
+   "otolaryng",
+   "ear",
+   "nose",
+   "throat"
+  ],
+  "Dermatology": [
+   "derma",
+   "skin"
+  ],
+  "Gastroenterology": [
+   "gastro",
+   "digestive",
+   "stomach",
+   "hepat",
+   "liver"
+  ],
+  "Neurology": [
+   "neuro",
+   "brain"
+  ],
+  "Orthopedics": [
+   "ortho",
+   "bone",
+   "joint",
+   "spine"
+  ],
+  "Pediatrics": [
+   "pediatric",
+   "paediatric",
+   "child"
+  ],
+  "Gynecology": [
+   "gyne",
+   "obstet",
+   "maternity",
+   "women"
+  ],
+  "Urology": [
+   "urolog",
+   "kidney"
+  ],
+  "Ophthalmology": [
+   "ophthal",
+   "eye"
+  ],
+  "Psychiatry": [
+   "psych",
+   "mental"
+  ],
+  "Endocrinology": [
+   "endocrin",
+   "diabet",
+   "thyroid"
+  ],
+  "Dentistry": [
+   "dent",
+   "dental",
+   "oral"
+  ],
+  "Nephrology": [
+   "nephro",
+   "kidney"
+  ]
+ },
+ "conditions": [
+  {
+   "condition": "Coronary artery disease / angina",
+   "specialty": "Cardiology",
+   "urgency": "emergency",
+   "aliases": [
+    "chest pain",
+    "heart attack",
+    "chest pressure",
+    "pain spreading to left arm",
+    "palpitations",
+    "heart racing",
+    "seene mein dard",
+    "seene mein bhari pan",
+    "dil ki dhadkan tez",
+    "دل کا دورہ",
+    "سینے میں درد",
+    "دھڑکن تیز"
+   ]
+  },
+  {
+   "condition": "Hypertension",
+   "specialty": "Cardiology",
+   "urgency": "soon",
+   "aliases": [
+    "high blood pressure",
+    "bp high",
+    "hypertension",
+    "blood pressure",
+    "bp barh gaya",
+    "بلڈ پریشر",
+    "ہائی بلڈ پریشر"
+   ]
+  },
+  {
+   "condition": "Heart failure",
+   "specialty": "Cardiology",
+   "urgency": "soon",
+   "aliases": [
+    "swollen ankles and breathlessness",
+    "breathless at night",
+    "short of breath lying down",
+    "saans phoolna raat ko",
+    "سانس پھولنا"
+   ]
+  },
+  {
+   "condition": "Viral fever / flu",
+   "specialty": "General Medicine",
+   "urgency": "routine",
+   "aliases": [
+    "fever",
+    "high temperature",
+    "body ache",
+    "flu",
+    "chills",
+    "bukhar",
+    "jism dard",
+    "tez bukhar",
+    "بخار",
+    "جسم درد",
+    "نزلہ"
+   ]
+  },
+  {
+   "condition": "General weakness / fatigue",
+   "specialty": "General Medicine",
+   "urgency": "routine",
+   "aliases": [
+    "weakness",
+    "tiredness",
+    "fatigue",
+    "feeling unwell",
+    "kamzori",
+    "thakawat",
+    "کمزوری",
+    "تھکاوٹ"
+   ]
+  },
+  {
+   "condition": "Typhoid / dengue / malaria (febrile illness)",
+   "specialty": "General Medicine",
+   "urgency": "soon",
+   "aliases": [
+    "fever with headache and rash",
+    "dengue",
+    "typhoid",
+    "malaria",
+    "fever for many days",
+    "kai din se bukhar",
+    "ڈینگی",
+    "ٹائیفائیڈ"
+   ]
+  },
+  {
+   "condition": "Asthma",
+   "specialty": "Pulmonology",
+   "urgency": "soon",
+   "aliases": [
+    "asthma",
+    "wheezing",
+    "shortness of breath",
+    "trouble breathing",
+    "difficulty breathing",
+    "saans lene mein takleef",
+    "saans phoolna",
+    "دمہ",
+    "سانس لینے میں دشواری"
+   ]
+  },
+  {
+   "condition": "Pneumonia / bronchitis",
+   "specialty": "Pulmonology",
+   "urgency": "soon",
+   "aliases": [
+    "cough with phlegm",
+    "persistent cough",
+    "chest infection",
+    "coughing blood",
+    "khansi balgham",
+    "lambi khansi",
+    "کھانسی",
+    "بلغم والی کھانسی"
+   ]
+  },
+  {
+   "condition": "Tuberculosis",
+   "specialty": "Pulmonology",
+   "urgency": "soon",
+   "aliases": [
+    "cough for more than three weeks",
+    "night sweats and weight loss",
+    "tb",
+    "tuberculosis",
+    "teen hafte se khansi",
+    "ٹی بی"
+   ]
+  },
+  {
+   "condition": "Sore throat / tonsillitis",
+   "specialty": "ENT",
+   "urgency": "routine",
+   "aliases": [
+    "sore throat",
+    "tonsils",
+    "throat pain",
+    "difficulty swallowing",
+    "gale mein dard",
+    "gala kharab",
+    "گلے میں درد",
+    "گلا خراب"
+   ]
+  },
+  {
+   "condition": "Sinusitis / rhinitis",
+   "specialty": "ENT",
+   "urgency": "routine",
+   "aliases": [
+    "blocked nose",
+    "runny nose",
+    "sinus",
+    "sneezing",
+    "nose block",
+    "naak band",
+    "naak behna",
+    "ناک بند",
+    "سائنس"
+   ]
+  },
+  {
+   "condition": "Ear infection",
+   "specialty": "ENT",
+   "urgency": "routine",
+   "aliases": [
+    "ear pain",
+    "ear discharge",
+    "hearing loss",
+    "ringing in ears",
+    "kaan dard",
+    "kaan mein dard",
+    "کان میں درد",
+    "کان بہنا"
+   ]
+  },
+  {
+   "condition": "Eczema / dermatitis",
+   "specialty": "Dermatology",
+   "urgency": "routine",
+   "aliases": [
+    "skin rash",
+    "itchy skin",
+    "eczema",
+    "rash",
+    "dry itchy patches",
+    "jild par daane",
+    "kharish",
+    "خارش",
+    "جلد پر دانے",
+    "جلد کی الرجی"
+   ]
+  },
+  {
+   "condition": "Acne",
+   "specialty": "Dermatology",
+   "urgency": "routine",
+   "aliases": [
+    "acne",
+    "pimples",
+    "oily skin",
+    "muhase",
+    "kil muhase",
+    "مہاسے",
+    "دانے"
+   ]
+  },
+  {
+   "condition": "Fungal skin infection",
+   "specialty": "Dermatology",
+   "urgency": "routine",
+   "aliases": [
+    "ringworm",
+    "fungal infection",
+    "skin fungus",
+    "daad",
+    "داد",
+    "فنگس"
+   ]
+  },
+  {
+   "condition": "Hair loss",
+   "specialty": "Dermatology",
+   "urgency": "routine",
+   "aliases": [
+    "hair fall",
+    "hair loss",
+    "baldness",
+    "baal girna",
+    "بال گرنا"
+   ]
+  },
+  {
+   "condition": "Gastritis / acid reflux",
+   "specialty": "Gastroenterology",
+   "urgency": "routine",
+   "aliases": [
+    "stomach pain",
+    "acidity",
+    "heartburn",
+    "gastritis",
+    "bloating",
+    "pait dard",
+    "pait mein jalan",
+    "meday mein jalan",
+    "پیٹ درد",
+    "تیزابیت",
+    "معدے میں جلن"
+   ]
+  },
+  {
+   "condition": "Gastroenteritis",
+   "specialty": "Gastroenterology",
+   "urgency": "soon",
+   "aliases": [
+    "diarrhea",
+    "vomiting",
+    "loose motions",
+    "food poisoning",
+    "dast",
+    "ulti",
+    "ulti aur dast",
+    "اسہال",
+    "قے",
+    "دست"
+   ]
+  },
+  {
+   "condition": "Constipation / IBS",
+   "specialty": "Gastroenterology",
+   "urgency": "routine",
+   "aliases": [
+    "constipation",
+    "irritable bowel",
+    "qabz",
+    "قبض"
+   ]
+  },
+  {
+   "condition": "Hepatitis / liver disease",
+   "specialty": "Gastroenterology",
+   "urgency": "soon",
+   "aliases": [
+    "jaundice",
+    "yellow eyes",
+    "hepatitis",
+    "liver pain",
+    "peeliya",
+    "yarqan",
+    "یرقان",
+    "ہیپاٹائٹس",
+    "جگر"
+   ]
+  },
+  {
+   "condition": "Migraine / headache",
+   "specialty": "Neurology",
+   "urgency": "routine",
+   "aliases": [
+    "migraine",
+    "severe headache",
+    "headache",
+    "aadhe sar ka dard",
+    "sar dard",
+    "سر درد",
+    "آدھے سر کا درد",
+    "درد شقیقہ"
+   ]
+  },
+  {
+   "condition": "Stroke",
+   "specialty": "Neurology",
+   "urgency": "emergency",
+   "aliases": [
+    "face drooping",
+    "slurred speech",
+    "sudden weakness on one side",
+    "stroke",
+    "paralysis",
+    "laqwa",
+    "لقوہ",
+    "فالج"
+   ]
+  },
+  {
+   "condition": "Epilepsy / seizures",
+   "specialty": "Neurology",
+   "urgency": "emergency",
+   "aliases": [
+    "seizure",
+    "fits",
+    "convulsions",
+    "epilepsy",
+    "daure",
+    "mirgi",
+    "مرگی",
+    "دورے"
+   ]
+  },
+  {
+   "condition": "Vertigo / dizziness",
+   "specialty": "Neurology",
+   "urgency": "soon",
+   "aliases": [
+    "dizziness",
+    "vertigo",
+    "spinning sensation",
+    "chakkar",
+    "chakkar aana",
+    "چکر آنا"
+   ]
+  },
+  {
+   "condition": "Neuropathy / numbness",
+   "specialty": "Neurology",
+   "urgency": "routine",
+   "aliases": [
+    "numbness",
+    "tingling",
+    "pins and needles",
+    "sunn hona",
+    "jhunjhuni",
+    "سن ہونا",
+    "جھنجھناہٹ"
+   ]
+  },
+  {
+   "condition": "Back pain / disc problem",
+   "specialty": "Orthopedics",
+   "urgency": "routine",
+   "aliases": [
+    "back pain",
+    "lower back pain",
+    "sciatica",
+    "slipped disc",
+    "kamar dard",
+    "kamar mein dard",
+    "کمر درد",
+    "کمر میں درد"
+   ]
+  },
+  {
+   "condition": "Joint pain / arthritis",
+   "specialty": "Orthopedics",
+   "urgency": "routine",
+   "aliases": [
+    "joint pain",
+    "knee pain",
+    "arthritis",
+    "swollen joints",
+    "ghutne mein dard",
+    "jodon ka dard",
+    "گھٹنے میں درد",
+    "جوڑوں کا درد"
+   ]
+  },
+  {
+   "condition": "Fracture / injury",
+   "specialty": "Orthopedics",
+   "urgency": "soon",
+   "aliases": [
+    "broken bone",
+    "fracture",
+    "fall injury",
+    "sprain",
+    "haddi toot gayi",
+    "chot",
+    "ہڈی ٹوٹنا",
+    "موچ",
+    "چوٹ"
+   ]
+  },
+  {
+   "condition": "Childhood fever / infection",
+   "specialty": "Pediatrics",
+   "urgency": "soon",
+   "aliases": [
+    "my child has fever",
+    "baby fever",
+    "child cough",
+    "infant not feeding",
+    "bacha bimar",
+    "bachay ko bukhar",
+    "بچے کو بخار",
+    "بچہ بیمار",
+    "child fever",
+    "baby fever",
+    "fever in child",
+    "kid has fever",
+    "bachay ko bukhar",
+    "child has cough",
+    "baby cough",
+    "child vomiting",
+    "بچے کو کھانسی"
+   ]
+  },
+  {
+   "condition": "Pregnancy care",
+   "specialty": "Gynecology",
+   "urgency": "routine",
+   "aliases": [
+    "pregnant",
+    "pregnancy",
+    "antenatal",
+    "missed period",
+    "hamal",
+    "hamla",
+    "حمل",
+    "حاملہ"
+   ]
+  },
+  {
+   "condition": "Menstrual disorders / PCOS",
+   "specialty": "Gynecology",
+   "urgency": "routine",
+   "aliases": [
+    "irregular periods",
+    "painful periods",
+    "heavy bleeding periods",
+    "pcos",
+    "mahwari ki problem",
+    "ماہواری",
+    "ماہواری میں درد"
+   ]
+  },
+  {
+   "condition": "Urinary tract infection",
+   "specialty": "Urology",
+   "urgency": "soon",
+   "aliases": [
+    "burning urination",
+    "painful urination",
+    "frequent urination",
+    "uti",
+    "peshab mein jalan",
+    "baar baar peshab",
+    "پیشاب میں جلن",
+    "بار بار پیشاب"
+   ]
+  },
+  {
+   "condition": "Kidney stones",
+   "specialty": "Urology",
+   "urgency": "soon",
+   "aliases": [
+    "kidney stone",
+    "severe flank pain",
+    "blood in urine",
+    "gurde ki pathri",
+    "pathri",
+    "گردے کی پتھری",
+    "پیشاب میں خون"
+   ]
+  },
+  {
+   "condition": "Diabetes mellitus",
+   "specialty": "Endocrinology",
+   "urgency": "soon",
+   "aliases": [
+    "diabetes",
+    "high blood sugar",
+    "excessive thirst",
+    "frequent urination and thirst",
+    "sugar ki bimari",
+    "bohat pyas",
+    "شوگر",
+    "ذیابیطس",
+    "بہت پیاس"
+   ]
+  },
+  {
+   "condition": "Thyroid disorder",
+   "specialty": "Endocrinology",
+   "urgency": "routine",
+   "aliases": [
+    "thyroid",
+    "unexplained weight gain",
+    "weight loss",
+    "goitre",
+    "thyroid ka masla",
+    "تھائیرائیڈ"
+   ]
+  },
+  {
+   "condition": "Refractive error / eye strain",
+   "specialty": "Ophthalmology",
+   "urgency": "routine",
+   "aliases": [
+    "blurry vision",
+    "eye strain",
+    "weak eyesight",
+    "eye pain",
+    "aankh dard",
+    "nazar kamzor",
+    "آنکھ میں درد",
+    "نظر کمزور"
+   ]
+  },
+  {
+   "condition": "Conjunctivitis",
+   "specialty": "Ophthalmology",
+   "urgency": "routine",
+   "aliases": [
+    "red eye",
+    "eye discharge",
+    "itchy eyes",
+    "conjunctivitis",
+    "aankhein laal",
+    "آنکھیں لال",
+    "آنکھ آنا"
+   ]
+  },
+  {
+   "condition": "Depression / anxiety",
+   "specialty": "Psychiatry",
+   "urgency": "soon",
+   "aliases": [
+    "depression",
+    "anxiety",
+    "panic attacks",
+    "cannot sleep",
+    "insomnia",
+    "stress",
+    "udaasi",
+    "ghabrahat",
+    "neend na aana",
+    "ڈپریشن",
+    "گھبراہٹ",
+    "نیند نہ آنا"
+   ]
+  },
+  {
+   "condition": "Dental problem",
+   "specialty": "Dentistry",
+   "urgency": "routine",
+   "aliases": [
+    "toothache",
+    "tooth pain",
+    "gum bleeding",
+    "cavity",
+    "daant dard",
+    "daant mein dard",
+    "دانت درد",
+    "دانت میں درد",
+    "مسوڑھوں سے خون"
+   ]
+  },
+  {
+   "condition": "Chronic kidney disease",
+   "specialty": "Nephrology",
+   "urgency": "soon",
+   "aliases": [
+    "swelling of feet and face",
+    "kidney failure",
+    "creatinine high",
+    "gurde fail",
+    "گردے فیل"
+   ]
+  }
+ ]
+}

@@ -9,7 +9,7 @@ from app.db.session import get_db
 from app.models.portal import PortalAppointment
 from app.models.chatbot import ChatConversation, ChatMessage, ModelConfig, ModelUsage
 from app.models.user import User
-from app.schemas.chatbot import ActionResultIn, CreateConversation, ModelSelection, SendMessage
+from app.schemas.chatbot import ActionResultIn, CreateConversation, ModelSelection, RenameConversation, SendMessage
 from app.services.medical_assistant_client import MedicalAssistantError, request
 from app.services.chatbot_admin import build_initial_state, get_model_config, provider_health, write_audit
 from app.services.websocket_manager import manager
@@ -93,13 +93,13 @@ async def create_chat_session(
 @router.get("/chat/sessions")
 async def list_chat_sessions(user: User = Depends(require_roles("patient")), db: Session = Depends(get_db)):
     """List the signed-in patient's saved chatbot sessions."""
-    return db.scalars(select(ChatConversation).where(ChatConversation.patient_id == user.id).order_by(ChatConversation.updated_at.desc())).all()
+    return db.scalars(select(ChatConversation).where(ChatConversation.patient_id == user.id, ChatConversation.deleted_at.is_(None)).order_by(ChatConversation.updated_at.desc())).all()
 
 
 @router.get("/chat/sessions/{conversation_id}")
 async def get_chat_session(conversation_id: int, user: User = Depends(require_roles("patient")), db: Session = Depends(get_db)):
     """Load a patient-owned session and its messages."""
-    conversation = db.scalar(select(ChatConversation).where(ChatConversation.id == conversation_id, ChatConversation.patient_id == user.id))
+    conversation = db.scalar(select(ChatConversation).where(ChatConversation.id == conversation_id, ChatConversation.patient_id == user.id, ChatConversation.deleted_at.is_(None)))
     if conversation is None:
         raise HTTPException(404, "Conversation not found")
     try:
@@ -107,6 +107,40 @@ async def get_chat_session(conversation_id: int, user: User = Depends(require_ro
     except MedicalAssistantError as exc:
         raise HTTPException(503, str(exc)) from exc
     return {"id": conversation.id, "title": conversation.title, "created_at": conversation.created_at, "messages": remote.get("messages", [])}
+
+
+@router.patch("/chat/sessions/{conversation_id}")
+async def rename_chat_session(conversation_id: int, payload: RenameConversation, user: User = Depends(require_roles("patient")), db: Session = Depends(get_db)):
+    """NEW: the patient renames one of their own chats."""
+    conversation = db.scalar(select(ChatConversation).where(ChatConversation.id == conversation_id, ChatConversation.patient_id == user.id, ChatConversation.deleted_at.is_(None)))
+    if conversation is None:
+        raise HTTPException(404, "Conversation not found")
+    title = " ".join(payload.title.split())
+    if not title:
+        raise HTTPException(422, "The title cannot be empty")
+    conversation.title = title[:160]
+    db.commit()
+    try:   # keep the assistant's copy in step; a failure here does not matter (the portal list is what the patient sees)
+        await request("PATCH", f"/api/v1/chat/sessions/{conversation.medical_assistant_id}", json={"patient_id": str(user.id), "title": conversation.title})
+    except MedicalAssistantError:
+        pass
+    return {"id": conversation.id, "title": conversation.title}
+
+
+@router.delete("/chat/sessions/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_chat_session(conversation_id: int, user: User = Depends(require_roles("patient")), db: Session = Depends(get_db)):
+    """NEW: the patient deletes one of their own chats. Messages are erased; the row is kept (hidden) so admin usage totals stay correct."""
+    conversation = db.scalar(select(ChatConversation).where(ChatConversation.id == conversation_id, ChatConversation.patient_id == user.id, ChatConversation.deleted_at.is_(None)))
+    if conversation is None:
+        raise HTTPException(404, "Conversation not found")
+    for message in db.scalars(select(ChatMessage).where(ChatMessage.conversation_id == conversation.id)).all():
+        db.delete(message)
+    conversation.deleted_at = datetime.now(timezone.utc)
+    db.commit()
+    try:
+        await request("DELETE", f"/api/v1/chat/sessions/{conversation.medical_assistant_id}", params={"patient_id": str(user.id)})
+    except MedicalAssistantError:
+        pass
 
 
 @router.post("/chat/sessions/{conversation_id}/messages")
@@ -117,7 +151,7 @@ async def send_chat_message(
     db: Session = Depends(get_db),
 ):
     """Route a patient message through the configured provider and store usage."""
-    conversation = db.scalar(select(ChatConversation).where(ChatConversation.id == conversation_id, ChatConversation.patient_id == user.id))
+    conversation = db.scalar(select(ChatConversation).where(ChatConversation.id == conversation_id, ChatConversation.patient_id == user.id, ChatConversation.deleted_at.is_(None)))
     if conversation is None:
         raise HTTPException(404, "Conversation not found")
     config = _model_config(db)
@@ -156,6 +190,8 @@ async def send_chat_message(
         result = await request(
             "POST",
             f"/api/v1/chat/sessions/{conversation.medical_assistant_id}/messages",
+            timeout=200,   # a real answer may take up to 90 s on Groq (+ the local fallback); the default 120 s cut it off
+
             json={
                 "patient_id": str(user.id),
                 "message": payload.message,
@@ -235,16 +271,21 @@ async def chat_action_result(
     """NEW (step 4): relay the outcome of a booking / reschedule / cancel the portal just carried out for this patient.
     The appointment shown in the chat (including its token) is read from the portal's own record of the signed-in patient,
     not taken from the browser."""
-    conversation = db.scalar(select(ChatConversation).where(ChatConversation.id == conversation_id, ChatConversation.patient_id == user.id))
+    conversation = db.scalar(select(ChatConversation).where(ChatConversation.id == conversation_id, ChatConversation.patient_id == user.id, ChatConversation.deleted_at.is_(None)))
     if conversation is None:
         raise HTTPException(404, "Conversation not found")
     data = None
-    if payload.ok:
+    from app.api.v1.routes.patient import appt_dict, person
+    if payload.appointment_ids is not None:   # "cancel all": read every cancelled appointment from the portal's own records (owned by this patient only)
+        found = [db.get(PortalAppointment, i) for i in payload.appointment_ids]
+        data = {"appointments": [appt_dict(db, a) for a in found if a is not None and a.patient_id == user.id],
+                "failed": [{"id": int(f.get("id") or 0), "code": str(f.get("code") or "")[:64]} for f in (payload.failed or []) if isinstance(f, dict)]}
+    elif payload.ok:
         appointment = db.get(PortalAppointment, payload.appointment_id) if payload.appointment_id else None
         if appointment is None or appointment.patient_id != user.id:
             raise HTTPException(404, "Appointment not found")
-        from app.api.v1.routes.patient import appt_dict
         data = appt_dict(db, appointment)
+        data["patient"] = person(user)      # the token slip in the chat shows "name · age", like the printed token
     try:
         result = await request("POST", f"/api/v1/chat/sessions/{conversation.medical_assistant_id}/action-result",
                                json={"patient_id": str(user.id), "action_id": payload.action_id, "ok": payload.ok, "data": data, "code": payload.code})

@@ -141,11 +141,10 @@ def test_accept_applies_all_booking_rules_and_leaves_recommendation_pending(worl
     d2 = world.doctor(name="Dr. Two", department="Neurology"); h2 = world.headers(d2); put_all(world, h2, [S("10:00", "13:00")])
     mk(world, pat, d2, day_n(7), "11:00")                                                     # patient already busy at that time with another doctor
     assert accept(world, ph, rid).json()["detail"] == "PATIENT_OVERLAP"
-    mk(world, pat, d2, day_n(8), "10:00"); mk(world, pat, d2, day_n(9), "10:00")              # now 3 upcoming (the overlap one + 2)
     world.db.query(PortalAppointment).filter_by(patient_id=pat.id, starts_at=utc_at(day_n(7), "11:00")).delete(); world.db.commit()
-    mk(world, pat, d2, day_n(10), "10:00")
+    mk(world, pat, doc, day_n(7), "10:00"); mk(world, pat, doc, day_n(7), "10:30"); mk(world, pat, doc, day_n(7), "11:30")   # 3 with this doctor within 12 h
     r = accept(world, ph, rid)
-    assert r.status_code == 409 and r.json()["detail"] == "BOOKING_LIMIT_REACHED"
+    assert r.status_code == 409 and r.json()["detail"] == "DOCTOR_LIMIT_REACHED"
     world.db.expire_all()
     assert world.db.get(PortalFollowupRecommendation, rid).status == "pending"
 
@@ -204,9 +203,9 @@ def test_direct_schedule_applies_booking_rules(world):
     d2 = world.doctor(name="Dr. Two", department="Neurology"); put_all(world, world.headers(d2), [S("10:00", "13:00")])
     mk(world, pat, d2, day_n(8), "11:00")
     assert direct(world, dh, src, day_n(8), "11:00", patient_agreed=True).json()["detail"] == "PATIENT_OVERLAP"
-    mk(world, pat, d2, day_n(9), "10:00"); mk(world, pat, d2, day_n(10), "10:00")
+    mk(world, pat, doc, day_n(11), "10:00"); mk(world, pat, doc, day_n(11), "10:30"); mk(world, pat, doc, day_n(11), "11:30")
     r = direct(world, dh, src, day_n(11), "11:00", patient_agreed=True)
-    assert r.status_code == 409 and r.json()["detail"] == "BOOKING_LIMIT_REACHED"
+    assert r.status_code == 409 and r.json()["detail"] == "DOCTOR_LIMIT_REACHED"
     other = world.headers(world.doctor(name="Dr. Y"))
     assert direct(world, other, src, day_n(7), "12:00", patient_agreed=True).status_code == 404
     world.db.expire_all()

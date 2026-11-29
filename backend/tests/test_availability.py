@@ -362,8 +362,8 @@ def test_proposal_validation_slot_taken_overlap_window(world):
 
 def test_max_three_limit_does_not_block_accepting_a_move(world):
     doc, pat, dh, ph = setup(world)
-    a = mk(world, pat, doc, day_n(2), "10:00"); mk(world, pat, doc, day_n(3), "10:00"); mk(world, pat, doc, day_n(4), "10:00")
-    assert book(world, ph, doc, day_n(7), "10:00").json()["detail"] == "BOOKING_LIMIT_REACHED"             # a NEW booking is blocked...
+    a = mk(world, pat, doc, day_n(2), "10:00"); mk(world, pat, doc, day_n(2), "10:30"); mk(world, pat, doc, day_n(2), "11:00")
+    assert book(world, ph, doc, day_n(2), "11:30").json()["detail"] == "DOCTOR_LIMIT_REACHED"            # a NEW booking is blocked (3 with this doctor in 12 h)...
     pid = propose(world, dh, a, day_n(7), "10:30").json()["id"]
     assert world.client.post(f"{P}/reschedule-proposals/{pid}/accept", headers=ph).status_code == 200     # ...a move is not
 

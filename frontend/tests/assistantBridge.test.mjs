@@ -44,3 +44,11 @@ test("a rejected request still answers the frame so it is not left waiting", () 
   assert.deepEqual(rejectedAction({ requestId: "abc" }), { type: ACTION_RESULT, requestId: "abc", ok: false, code: "VALIDATION_ERROR" });
   assert.equal(rejectedAction({}), null);
 });
+
+test("cancel_all accepts 1-20 valid ids, removes duplicates and cancels each one separately", async () => {
+  assert.deepEqual(parseActionRequest(ask("cancel_all", { appointment_ids: [4, 5, 4] })).params, { appointment_ids: [4, 5] });
+  for (const bad of [{ appointment_ids: [] }, { appointment_ids: [1, "2"] }, { appointment_ids: Array.from({ length: 21 }, (_, i) => i + 1) }, { appointment_ids: "4" }, {}]) assert.equal(parseActionRequest(ask("cancel_all", bad)), null);
+  const service = { cancelAppointment: async (id) => { if (id === 5) throw Object.assign(new Error("locked"), { status: 409, code: "APPOINTMENT_LOCKED" }); return { id }; } };
+  const result = await runAction(parseActionRequest(ask("cancel_all", { appointment_ids: [4, 5, 6] })), service);
+  assert.deepEqual(result, { type: ACTION_RESULT, requestId: "r1", ok: false, cancelledIds: [4, 6], failed: [{ id: 5, code: "APPOINTMENT_LOCKED" }] });
+});

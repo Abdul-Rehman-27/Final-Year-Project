@@ -207,3 +207,7 @@ The portal does every real write; the assistant only talks and relays.
 - On: messages that come through the portal proxy carry `portal_bridge: true` and `HOSPITAL_DATABASE_URL` is set. Off (standalone page, no connection): the old flow, including the local test booking, is unchanged. While on, the local test booking is not offered.
 - Safety: an `action_id` can be answered once; unknown ids get 409; the assistant never sees or chooses a patient id for a write; a conversation re-opened from history never re-sends an action; if the portal does not answer within 30 s the chat says to check "My appointments" before trying again.
 - Urdu / Roman Urdu wording in `app/portal_flow.py` (`TEXT`) is a draft: please have a native speaker review it.
+
+## Retrieval: multilingual-e5 + ChromaDB
+
+Knowledge-base retrieval (`app/rag/retrieve.py`) uses `intfloat/multilingual-e5-small` embeddings and a persistent ChromaDB index, with the previous keyword matching kept as a logged runtime fallback. Setup, the indexing command, calibration and verification status are in [RAG_SETUP.md](RAG_SETUP.md).

@@ -15,7 +15,7 @@ test("English and Urdu have the same follow-up and notification keys", () => {
   const keys = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" ? keys(v, `${p}${k}.`) : [`${p}${k}`])).sort();
   const enDoctor = en.doctor || en.default?.doctor;
   for (const group of ["notifications", "followup", "followupHistory"]) assert.deepEqual(keys(doctorUr[group]), keys(enDoctor[group]));
-  for (const code of ["TOO_FAR_AHEAD", "PATIENT_OVERLAP", "BOOKING_LIMIT_REACHED", "SLOT_UNAVAILABLE", "SLOT_IN_PAST"]) {
+  for (const code of ["TOO_FAR_AHEAD", "PATIENT_OVERLAP", "DOCTOR_LIMIT_REACHED", "SLOT_UNAVAILABLE", "SLOT_IN_PAST"]) {
     assert.ok(enDoctor.errors[code] && doctorUr.errors[code], code);
   }
 });

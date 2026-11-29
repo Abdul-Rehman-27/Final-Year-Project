@@ -23,7 +23,7 @@ function normalise(message) {
  * and the "replying to" chip. A new chat is only created on the server when its first message is sent,
  * so clicking "New chat" never leaves empty conversations in the history.
  */
-export default function useChat({ patientId, stoppedText }) {
+export default function useChat({ patientId, stoppedText, slowText }) {
   const sessionKey = `${SESSION_KEY}:${patientId}`;
   const [conversations, setConversations] = useState([]);
   const [conversationId, setConversationId] = useState(null);
@@ -32,6 +32,7 @@ export default function useChat({ patientId, stoppedText }) {
   const [replyTo, setReplyTo] = useState(null);
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState("");
+  const [failedText, setFailedText] = useState("");      // the last message that got no answer, so it can be sent again
   const abortRef = useRef(null);
   const doneActions = useRef(new Set());   // NEW (step 4): an action id is handed to the portal once, even if the same reply is shown again
   const openToken = useRef(0);
@@ -52,7 +53,8 @@ export default function useChat({ patientId, stoppedText }) {
     try {
       const existing = await api(`/api/v1/chat/sessions/${encodeURIComponent(id)}?patient_id=${encodeURIComponent(patientId)}`);
       if (token !== openToken.current) return;
-      setMessages((existing.messages || []).map(normalise));
+      // A "working on it" note that was followed by the real outcome is not shown again when the chat is reopened.
+      setMessages((existing.messages || []).map(normalise).filter((m, i, all) => !(m.structured?.type === "portal_action" && all.slice(i + 1).some((next) => next.role === "assistant"))));
       setConversationId(id);
       localStorage.setItem(sessionKey, String(id));
     } catch (reason) {
@@ -84,6 +86,7 @@ export default function useChat({ patientId, stoppedText }) {
     const reply = replyTo;
     setDraft("");
     setError("");
+    setFailedText("");
     setReplyTo(null);
     setMessages((current) => [...current, { role: "user", content: text, reply_to: reply?.text || null }]);
     setWaiting(true);
@@ -110,24 +113,55 @@ export default function useChat({ patientId, stoppedText }) {
       if (action && !doneActions.current.has(action.action_id)) {
         doneActions.current.add(action.action_id);
         const outcome = await requestPortalAction(action.action_id, action.action, action.params);
-        const reported = await api(`/api/v1/chat/sessions/${encodeURIComponent(id)}/action-result`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action_id: action.action_id, ok: outcome.ok, appointment_id: outcome.appointmentId, code: outcome.ok ? null : outcome.code }),
-        });
-        setMessages((current) => [...current, { role: "assistant", content: reported.answer, structured: reported.structured || null, language: reported.language || language }]);
+        const body = { action_id: action.action_id, ok: outcome.ok, appointment_id: outcome.appointmentId, code: outcome.ok ? null : outcome.code };
+        if (action.action === "cancel_all") {   // report which ones were cancelled and which were not (no answer at all = none confirmed)
+          body.appointment_ids = outcome.cancelledIds ?? [];
+          body.failed = outcome.failed ?? (outcome.ok ? [] : action.params.appointment_ids.map((id) => ({ id, code: outcome.code || "NO_RESPONSE" })));
+        }
+        const reported = await api(`/api/v1/chat/sessions/${encodeURIComponent(id)}/action-result`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        // The "working on it" note is replaced by the real outcome.
+        setMessages((current) => [...current.filter((m) => m.structured?.action_id !== action.action_id), { role: "assistant", content: reported.answer, structured: reported.structured || null, language: reported.language || language }]);
       }
     } catch (reason) {
       if (reason.name === "AbortError") setMessages((current) => [...current, { role: "assistant", content: stoppedText }]);
-      else setError(reason.message || "The service is unavailable. Please try again.");
+      else {   // a timeout / 503 from the model service: say it plainly and offer to send the message again
+        setFailedText(text);
+        setError(!reason.message || /timeout|unavailable|503|request failed|network|fetch/i.test(reason.message) ? (slowText || "The assistant took too long to answer. Please try again.") : reason.message);
+      }
     } finally {
       abortRef.current = null;
       setWaiting(false);
       refreshList();
     }
-  }, [conversationId, patientId, refreshList, replyTo, sessionKey, stoppedText, waiting]);
+  }, [conversationId, patientId, refreshList, replyTo, sessionKey, slowText, stoppedText, waiting]);
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
-  return { conversations, conversationId, messages, draft, setDraft, replyTo, setReplyTo, waiting, error, send, stop, newChat, openConversation };
+  // NEW (step 5): rename / delete a chat from the history list.
+  const renameConversation = useCallback(async (id, title) => {
+    const clean = title.trim().replace(/\s+/g, " ").slice(0, 160);
+    if (!clean) return false;
+    try {
+      const result = await api(`/api/v1/chat/sessions/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ patient_id: patientId, title: clean }) });
+      setConversations((current) => current.map((item) => (String(item.id) === String(id) ? { ...item, title: result.title || clean } : item)));
+      return true;
+    } catch (reason) {
+      setError(reason.message || "Could not rename the chat.");
+      return false;
+    }
+  }, [patientId]);
+
+  const deleteConversation = useCallback(async (id) => {
+    try {
+      await api(`/api/v1/chat/sessions/${encodeURIComponent(id)}?patient_id=${encodeURIComponent(patientId)}`, { method: "DELETE" });
+    } catch (reason) {
+      setError(reason.message || "Could not delete the chat.");
+      return false;
+    }
+    setConversations((current) => current.filter((item) => String(item.id) !== String(id)));
+    if (String(id) === String(conversationId)) newChat();
+    return true;
+  }, [conversationId, newChat, patientId]);
+
+  return { conversations, conversationId, messages, draft, setDraft, replyTo, setReplyTo, waiting, error, failedText, send, stop, newChat, openConversation, renameConversation, deleteConversation };
 }

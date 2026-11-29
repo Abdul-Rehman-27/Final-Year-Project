@@ -5,6 +5,7 @@ import PatientPageHeader from "../../components/patient/PatientPageHeader.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { patientPortalService } from "../../services/patientPortalService.js";
+import { writeHandoff } from "../../services/session.js";
 import { ACTION_REQUEST, parseActionRequest, rejectedAction, runAction } from "../../utils/assistantBridge.js";
 
 // Embed the existing Medical Assistant app and share the signed-in patient session.
@@ -52,6 +53,12 @@ export default function PatientChat() {
         if (handledActions.current.has(request.requestId)) return;
         handledActions.current.add(request.requestId);
         runAction(request, patientPortalService).then(reply);
+      }
+      // NEW: the chat's "Print token" button. A tab opened from inside the frame would not carry the login, so this page opens it
+      // (writeHandoff passes the session to the new tab exactly like the portal's own "Token" buttons). Only a whole-number id is accepted.
+      if (event.data?.type === "medical-assistant-open-token" && Number.isInteger(event.data.appointmentId) && event.data.appointmentId > 0) {
+        writeHandoff();
+        window.open(`/patient/print/token?id=${event.data.appointmentId}`, "_blank", "noopener");
       }
       if (event.data?.type === "cityhospital-logout") {
         logout();

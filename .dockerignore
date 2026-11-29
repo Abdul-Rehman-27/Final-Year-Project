@@ -22,3 +22,5 @@ e2e
 evaluation
 ai
 *.zip
+medical-assistant/backend/data
+medical-assistant/backend/models

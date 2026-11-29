@@ -13,6 +13,10 @@ class SendMessage(BaseModel):
     reply_to: str | None = Field(default=None, max_length=300)
 
 
+class RenameConversation(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+
+
 class ActionResultIn(BaseModel):
     """NEW (step 4): the patient's browser reports that the portal carried out (or refused) a chat booking action.
     Only the appointment id and the error code are accepted: the details shown in the chat are read from the portal database."""
@@ -20,6 +24,9 @@ class ActionResultIn(BaseModel):
     ok: bool
     appointment_id: int | None = None
     code: str | None = Field(default=None, max_length=64)
+    # NEW: for a "cancel all" request: the appointments that were cancelled, and the error code of each one that was not.
+    appointment_ids: list[int] | None = Field(default=None, max_length=20)
+    failed: list[dict] | None = Field(default=None, max_length=20)
 
 
 class ModelSelection(BaseModel):

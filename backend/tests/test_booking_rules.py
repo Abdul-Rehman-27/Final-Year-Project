@@ -1,4 +1,4 @@
-"""P5a: patient booking rules (30-day window, max 3 upcoming, no overlaps, 2h edit/cancel cutoff, atomic reschedule)."""
+"""P5a: patient booking rules (30-day window, max 3 per doctor in 12 hours, no overlaps, 2h edit/cancel cutoff, atomic reschedule)."""
 from datetime import datetime, timedelta, timezone
 
 from app.models.portal import PortalAppointment, PortalDoctorSchedule
@@ -36,20 +36,38 @@ def test_booking_window_30_days(world):
     assert world.client.get(f"{P}/doctors/{doc.id}/slots?date={day_n(30).isoformat()}", headers=h).json()["slots"]
 
 
-def test_max_three_upcoming_active(world):
-    doc = world.doctor(); pat = world.user("patient"); h = world.headers(pat); week_schedule(world, doc)
-    ids = [book(world, h, doc, day_n(n), "10:00").json()["id"] for n in (1, 2, 3)]
-    r = book(world, h, doc, day_n(4), "10:00")
-    assert r.status_code == 409 and r.json()["detail"] == "BOOKING_LIMIT_REACHED"
-    # completed / cancelled / past ones do not count; cancelling frees a place
-    assert world.client.post(f"{P}/appointments/{ids[0]}/cancel", headers=h).status_code == 200
+def test_max_three_per_doctor_in_12_hours(world):
+    """Owner rule (2026-11-28): at most 3 active visits with the SAME doctor inside any 12-hour span. Replaces the old 'max 3 upcoming'."""
+    doc = world.doctor(); pat = world.user("patient"); h = world.headers(pat); week_schedule(world, doc, start="08:00", end="22:00")
+    d = day_n(2)
+    ids = [book(world, h, doc, d, t).json()["id"] for t in ("08:00", "10:00", "12:00")]
+    r = book(world, h, doc, d, "15:00")
+    assert r.status_code == 409 and r.json()["detail"] == "DOCTOR_LIMIT_REACHED"
+    assert book(world, h, doc, d, "20:00").json()["detail"] == "DOCTOR_LIMIT_REACHED"        # 08:00 and 20:00 are exactly 12 h apart: still one span
+    # a different day (more than 12 h away) is fine, and so are more than 3 visits in total
     assert book(world, h, doc, day_n(4), "10:00").status_code == 201
+    assert book(world, h, doc, day_n(5), "10:00").status_code == 201
+    # cancelling one frees a place
+    assert world.client.post(f"{P}/appointments/{ids[0]}/cancel", headers=h).status_code == 200
+    assert book(world, h, doc, d, "15:00").status_code == 201
+    # completed / cancelled visits do not count
     world.appt(pat, doc, days=-3, status="completed", visit="completed")
     world.appt(pat, doc, days=-4, status="cancelled", token=False)
-    assert book(world, h, doc, day_n(5), "10:00").json()["detail"] == "BOOKING_LIMIT_REACHED"
-    # other patients are unaffected
+    # another doctor and other patients are unaffected
+    doc2 = world.doctor(name="Dr. Other"); week_schedule(world, doc2, start="08:00", end="22:00")
+    assert book(world, h, doc2, d, "13:00").status_code == 201
     other = world.headers(world.user("patient"))
-    assert book(world, other, doc, day_n(5), "10:00").status_code == 201
+    assert book(world, other, doc, d, "08:30").status_code == 201
+
+
+def test_rescheduling_obeys_the_per_doctor_rule(world):
+    doc = world.doctor(); pat = world.user("patient"); h = world.headers(pat); week_schedule(world, doc, start="08:00", end="22:00")
+    d = day_n(2)
+    for t in ("08:00", "09:00", "10:00"):
+        assert book(world, h, doc, d, t).status_code == 201
+    far = book(world, h, doc, day_n(5), "10:00").json()["id"]
+    r = world.client.patch(f"{P}/appointments/{far}", headers=h, json={"date": d.isoformat(), "time": "11:00"})
+    assert r.status_code == 409 and r.json()["detail"] == "DOCTOR_LIMIT_REACHED"
 
 
 def test_same_doctor_same_day_allowed_when_not_overlapping(world):

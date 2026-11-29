@@ -78,3 +78,81 @@ NOT checked:
 - Urdu / Roman Urdu wording of every new message (`TEXT` in `portal_flow.py`, `i18n.js`) is a draft for native-speaker review.
 - Reschedule by typed text understands dates like "2026-12-01", "Dec 1", "tomorrow", weekday names and times like "10:30" / "10am"; "10 baje" and other free-form Urdu times are not parsed (the chat asks again).
 Possible next questions for you: allow changing the doctor when rescheduling? add yes / no buttons under the confirmation?
+
+---
+# Step 5 - chatbot booking rules + ChatGPT-style UI (started 2026-11-28, second session)
+
+## Owner requirements (verbatim intent)
+1. Typed booking with doctor + time -> book immediately, NO yes/no. Show the token card WITH a Print button (same token page as the Appointments screen: `/patient/print/token?id=`).
+2. Doctor or time unclear -> ask (doctor cards + free time chips).
+3. "Cancel all" -> confirm first. Single cancel with clear details -> cancel at once, no confirmation. Unclear -> show appointment CARDS to click (no typing numbers).
+4. RULE (portal Appointments screen AND chatbot, same backend rule): one patient may have at most 3 active appointments with the SAME doctor inside any 12-hour span; must cancel one to book another.
+   - Owner answers: REPLACES the old "max 3 upcoming in total" rule; window = appointment times (any 12-hour span).
+   - Boundary choice (mine, easy to change): two appointments exactly 12h apart count as inside the same span (`DOCTOR_WINDOW_HOURS`, `<=`). Only pending/confirmed count.
+5. UI like ChatGPT/Claude: wide message cards, history sidebar INSIDE the chat (app sidebar untouched), rename + delete chat.
+
+## Plan / status (tick when done)
+- [x] Portal backend: per-doctor 12h rule in `services/patient_portal.py` (book + reschedule), code `DOCTOR_LIMIT_REACHED`, tests updated
+- [x] Portal frontend: message text for `DOCTOR_LIMIT_REACHED` (en + ur), screen shows it
+- [x] Portal backend: chat `PATCH` (rename) + `DELETE` (soft delete, keeps admin usage stats) + migration v011
+- [x] Assistant backend: rename/delete endpoints; `portal_flow.py` rewrite (direct book, cancel-all confirm, clear single cancel, pick cards, limit reason)
+- [x] Bridge: `cancel_all` action (portal `assistantBridge.js`, assistant `portalBridge.js`, `ActionResultIn`)
+- [x] Assistant frontend: new layout (sidebar + wide chat + composer), rename/delete, token card + Print, pick cards, cancel-all card
+- [x] Tests, builds, zip (checkpoint-10)
+
+## Done so far in step 5 (backend + bridge, all tested)
+- Portal `services/patient_portal.py`: `doctor_window_full()` (sliding window of 4 visits, <= 12 h), used by `book()` and patient `reschedule()`; code `DOCTOR_LIMIT_REACHED` (409). Old `MAX_UPCOMING_ACTIVE` / `BOOKING_LIMIT_REACHED` removed. Doctor-proposed move acceptance is NOT blocked (as before). Tests: `test_booking_rules.py` (2 new), `test_availability.py`, `test_followups.py` updated. Portal backend subset 64 pass + `test_chat_actions.py` 7 pass.
+- Portal chat: `PATCH /chat/sessions/{id}` (rename), `DELETE /chat/sessions/{id}` (soft delete: messages erased, row kept hidden so admin usage totals stay), migration `v011_chat_deleted_at.py`, `ActionResultIn` gets `appointment_ids` + `failed` (cancel-all relay reads only this patient's appointments).
+- Portal frontend: `DOCTOR_LIMIT_REACHED` text (patient + doctor, EN/UR), `assistantBridge.js` `cancel_all` (one request per appointment, partial failures reported). `npm test` 44 pass.
+- Assistant `portal_flow.py`: direct booking (doctor + time, time-only = first free day), doctor without time -> asks time (step `book_time`), day only -> free times; cancel clear -> immediate; unclear -> `appointment_pick` cards; `cancel all` -> `confirm_cancel_all` card then `cancel_all` action; limit failure -> cards of that doctor's appointments to cancel; matcher `match_appointments` (APT no., token, doctor name, date, time; a name/date/time that matches nothing = no guess). Assistant API: `PATCH/DELETE /chat/sessions/{id}`. 36 tests pass.
+- Choices I made (tell me if wrong): exactly one cancellable appointment + "cancel my appointment" = cancel at once; reschedule still asks yes/no before moving; "Book now"/slot chip = explicit tap, books at once; typed time without a day = first day that time is free.
+
+## Step 5 - FINISHED (checkpoint-10)
+Test totals: portal backend 213 pass, assistant backend 36 pass, portal frontend 44 pass, assistant frontend `vite build` OK. Layout checked in a headless browser with mocked data (desktop + mobile drawer).
+
+### Assistant frontend (medical-assistant/frontend/src)
+- `components/EmbeddedChat.jsx` (ChatGPT-style: own history sidebar + wide centred chat column max 920px, empty-state suggestion cards, typing dots, drawer on narrow screens), `Composer.jsx` (auto-growing rounded input, round send / stop button, Enter sends, Shift+Enter = new line), `HistoryList.jsx` (groups Today / Yesterday / Previous 7 days / Older; "..." menu: Rename inline, Delete with confirm), `Icons.jsx` (new), `EmbeddedMessage.jsx` (avatar + wide assistant card), `DoctorCards.jsx` (token card with **Print token** -> opens the portal's `/patient/print/token?id=`; `AppointmentPick`, `CancelAllCard`, `CancelledList`).
+- `hooks/useChat.js`: `renameConversation`, `deleteConversation`; the "Working on it" note is replaced by the real outcome; cancel-all result reporting. `lib/portalBridge.js`: `portalUrl()`.
+- Portal sidebar / `PatientChat.jsx` frame untouched.
+
+### Things to know / re-check on your machine
+- `e2e/assistant_booking_check.py` (and maybe `full_journey_check.py`) still describe the OLD yes/no booking flow and need updating; they need the whole stack running so I could not run them.
+- Print button only appears when the chat runs inside the portal iframe (needs `parentOrigin`); it is hidden on the standalone page.
+- Portal frontend `npm run build` was not run here (vite not installed in my sandbox); its tests pass.
+- Urdu / Roman Urdu wording is now complete (see Step 5b below); a native-speaker read before release is still advisable.
+- Existing databases: migration `v011_chat_deleted_at` runs at startup (adds `deleted_at`). Deleted chats keep a hidden row so admin usage totals do not change.
+- Rule boundary: visits exactly 12 h apart count as the same span (`DOCTOR_WINDOW_HOURS`, `<=` in `doctor_window_full`). Only pending/confirmed visits count (completed/cancelled do not).
+- Doctor-side follow-up booking now returns `DOCTOR_LIMIT_REACHED` (same rule, via `book()`).
+
+### Possible next steps
+Update the e2e scripts; show the "same-doctor limit" hint on the Appointments screen before the patient clicks Confirm (today it appears after).
+
+## Step 5b - Urdu / Roman Urdu finished (checkpoint-10, same zip)
+- Backend `portal_flow.py`: Urdu plurals (اپائنٹمنٹس / اپائنٹمنٹز) now count as "appointment"; Urdu + Roman Urdu filler words (karein, kar do, کریں, میری ...) are no longer mistaken for a doctor name; a message with an APT reference (card tap) is matched by that reference alone; the chat language is kept when a card is tapped or a confirm button is pressed (also for the "limit" cards). All chat texts exist in English, Urdu and Roman Urdu (`EXTRA`).
+- Frontend `lib/i18n.js`: all new labels in Urdu (`ur`) and a new Roman Urdu dictionary (`roman`); `dictionaryFor(language)`. `EmbeddedMessage` renders cards (token card, Print token, Cancel/Move buttons, Yes/No for cancel-all, doctor cards) in the language of each reply; card buttons send Urdu / Roman Urdu messages (`msgCancel`, `msgMove`, confirm buttons). Page chrome (sidebar, composer, suggestions) stays English / LTR by the earlier decision; the Urdu/Roman strings for it exist if you ever want to switch.
+- Tests: assistant backend 38 pass (2 new: Urdu cancel-all + card taps; Roman Urdu ask-time, limit cards, card tap, outcome). Checked an Urdu card in a headless browser (right-aligned text, Urdu buttons).
+
+## Step 5c - token slip in chat + Print token fix (checkpoint-10, same zip)
+- BUG FIXED: "Print token" opened the login page. Cause: the portal hands the login to a new tab only when the click happens on the portal page itself (`AuthContext` -> `writeHandoff`); a link inside the iframe never triggered it. Now the chat posts `medical-assistant-open-token` (whole-number id only) to the portal page; `PatientChat.jsx` calls `writeHandoff()` then `window.open('/patient/print/token?id=...')`. The token page then prints / saves as PDF exactly like the Appointments screen's Token button.
+- Token card in chat redrawn like the printed slip: CityHospital header with teal rule, TOKEN NUMBER + big token + status pill, grey panel (Patient name · age, Booking no, Doctor, Department, Date and time, Room), dashed arrival note, Print token button. Labels exist in English / Urdu / Roman Urdu. QR code is NOT shown in the chat card (it is on the printed page). Hospital address / phone line of the slip is not shown either.
+- Portal `action-result` relay now adds the patient (name, age) to the booking data; assistant `portal_flow` passes it to the card.
+- Re-check on your machine: Print token must be tried inside the real portal (browser pop-up blockers could block `window.open`; it is opened right after the click, so it should be allowed).
+
+## Step 5d - "ReadTimeout" on a chat message (checkpoint-10, same zip)
+- Symptom: after pressing Stop on a long question, the next message failed with "Medical Assistant request failed: ReadTimeout" (portal log: `POST /chat/sessions/4/messages 503`). Model = Groq. Services are up (health 200s). The assistant runs inside the `api` container (port 8010).
+- Likely cause (not 100% confirmed - assistant log lines were not in the paste): one message makes several model calls in a row (language, intent, answer), each could wait up to 90 s (Groq) + 120 s (Ollama fallback, which is not running in Docker), while the portal gives up after 120 s. A slow / rate-limited Groq therefore ends as a 503 timeout.
+- Changes: `llm.py` Groq wait 90 -> 25 s, Ollama-as-fallback 120 -> 45 s (chosen-on-purpose Ollama and evaluation runs unchanged). Chat shows a plain message ("The assistant took too long to answer...") plus a **Try again** button that resends the last message (EN / UR / Roman).
+- If it still happens, send: `sudo docker compose logs api | grep -iE "groq|429|timeout|fallback|error" | tail -60` (rate limit 429 from Groq is the next suspect).
+
+## Step 5e - disease prediction regression + option 2 (checkpoint-10, same zip)
+- REPORTED: after the Step 5d change the model stopped predicting disease.
+- Checked: (1) my new booking flow does NOT intercept symptom text (same 12 messages, old vs new `portal_flow.handle`: all pass through); (2) the message renderer logic is unchanged for medical replies; (3) the only change on that path was in `llm.py`: Groq wait 90 -> 25 s and local fallback 120 -> 45 s for EVERY call, including the prediction call (up to 2000 tokens of structured JSON from a reasoning model, plus RAG prompt). A slower call (Groq throttling at 8K tokens/min) was cut at 25 s, the local model is not running in Docker, so the chat answered "couldn't generate a reply". This is the most likely cause; I cannot reproduce Groq latency here, so it is not proven.
+- FIX: `llm.chat` uses the short waits (25 s / 30 s) only for the tiny language / intent checks (`max_tokens <= 100`); real answers are back to 90 s Groq / 120 s local. Portal waits up to 200 s for a message (was 120 s) so it does not give up before the assistant does.
+- Option 2 (fewer model calls): symptom messages already skipped the intent model. New `needs_intent_model()` also skips it for greetings / thanks / one-word chit-chat and for text longer than 400 characters (clinical cases). Rule-first behaviour and language detection are unchanged. Test added (assistant 39 pass).
+- Not done (not requested): Groq backup model on 429, friendly "busy, retry in N s" message using Retry-After.
+
+## RAG retrieval upgrade (multilingual-e5-small + ChromaDB)
+
+- Replaced text matching in `medical-assistant/backend/app/rag/retrieve.py` with e5 embeddings + ChromaDB; the old keyword matcher stays as a logged runtime fallback. New: `rag/embedder.py`, `rag/vector_store.py`, `rag/index.py` (`python -m app.rag.index`), `rag/probe.py`. `recommend.py`, `knowledge_base.json`, API, doctor lookup, frontend, booking and admin untouched.
+- Tests: assistant backend 49 original pass + 21 new plumbing tests pass; 19 real-model tests skip until the model is installed.
+- NOT VERIFIED: semantic retrieval with the genuine model (English/Urdu/Roman Urdu) and the score calibration (`RAG_SCORE_FLOOR`/`RAG_SCORE_CEIL` defaults are a guess). See `medical-assistant/RAG_SETUP.md`.

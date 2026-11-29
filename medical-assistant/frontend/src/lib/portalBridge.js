@@ -5,7 +5,10 @@ const ACTION_REQUEST = "medical-assistant-portal-action";
 const ACTION_RESULT = "cityhospital-action-result";
 export const ACTION_TIMEOUT_MS = 30000;
 
-const parentOrigin = new URLSearchParams(window.location.search).get("parentOrigin");
+export const parentOrigin = new URLSearchParams(window.location.search).get("parentOrigin");
+
+/** Address of a portal page (e.g. the token print page) or null when this page is not embedded. Only the origin that embedded us is used. */
+export const portalUrl = (path) => (parentOrigin && window.parent !== window ? `${parentOrigin.replace(/\/+$/, "")}${path}` : null);
 
 /** Resolves { ok, appointmentId?, code? }. A missing / late answer resolves { ok: false, code: "NO_RESPONSE" } (the change may or may not have happened). */
 export function requestPortalAction(requestId, action, params, timeoutMs = ACTION_TIMEOUT_MS) {
@@ -24,10 +27,17 @@ export function requestPortalAction(requestId, action, params, timeoutMs = ACTIO
       if (event.source !== window.parent || event.origin !== parentOrigin) return;
       const data = event.data || {};
       if (data.type !== ACTION_RESULT || data.requestId !== requestId) return;
-      finish({ ok: Boolean(data.ok), appointmentId: data.appointmentId ?? null, code: data.code || null });
+      finish({ ok: Boolean(data.ok), appointmentId: data.appointmentId ?? null, code: data.code || null, cancelledIds: Array.isArray(data.cancelledIds) ? data.cancelledIds : undefined, failed: Array.isArray(data.failed) ? data.failed : undefined });
     };
     window.addEventListener("message", receive);
     timer = setTimeout(() => finish({ ok: false, code: "NO_RESPONSE" }), timeoutMs);
     window.parent.postMessage({ type: ACTION_REQUEST, requestId, action, params }, parentOrigin);
   });
+}
+
+/** Ask the portal page to open the printable token (a tab opened from inside this frame would not carry the patient's login). */
+export function openTokenPage(appointmentId) {
+  if (!parentOrigin || window.parent === window || !Number.isInteger(appointmentId)) return false;
+  window.parent.postMessage({ type: "medical-assistant-open-token", appointmentId }, parentOrigin);
+  return true;
 }
