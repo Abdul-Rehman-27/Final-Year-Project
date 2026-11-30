@@ -36,7 +36,7 @@ cd medical-assistant/backend
 pip install -r requirements.txt            # or without chromadb / sentence-transformers if you only want these tests
 MEDICAL_ASSISTANT_DATABASE_URL= SUMMARIZER_DATABASE_URL= HOSPITAL_DATABASE_URL= GROQ_API_KEY= python -m pytest tests --ignore=tests/test_rag_vector.py --ignore=tests/test_rag_real_model.py
 ```
-Expected: 253 passed (without `test_rag_real_model.py`). The empty settings matter: `backend/.env` points at Postgres and would make some tests try to connect.
+Expected: 268 passed (without `test_rag_real_model.py`). The empty settings matter: `backend/.env` points at Postgres and would make some tests try to connect.
 
 ## D. Try booking in the chat (Phase 3)
 Ask the chat to book a doctor at a free time (or to "cancel all my appointments"). It shows what it would book and waits. Reply `yes` within 10 minutes. After 10 minutes the confirmation expires and nothing is booked; ask again.
@@ -48,4 +48,4 @@ python -m app.rag.index                      # once: downloads the model
 python -m app.record_sync                    # builds patient_records and doctor_directory from the hospital database
 python -m app.record_sync --check            # vector counts
 ```
-Then set `RECORD_SEARCH_ENABLED=true` and `AGENT_ENABLED=true` and ask the chat, as a logged-in patient, for "the report about my blood test". Tests: `python -m pytest tests/test_record_search.py` (48 tests, real ChromaDB, stand-in embedder). Expected whole suite: 253 passed (without `test_rag_real_model.py`).
+Then set `RECORD_SEARCH_ENABLED=true` and `AGENT_ENABLED=true` and ask the chat, as a logged-in patient, for "the report about my blood test". Tests: `python -m pytest tests/test_record_search.py` (48 tests, real ChromaDB, stand-in embedder). Expected whole suite: 268 passed (without `test_rag_real_model.py`).

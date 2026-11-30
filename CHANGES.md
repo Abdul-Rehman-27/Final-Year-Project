@@ -65,3 +65,13 @@ Search the code for `CHANGED` / `NEW:` comments to find every edit.
 | `app/tools.py`, `app/proposals.py` | `tool_review_note`; new `propose_cancel_all` tool and `cancel_all` proposal (the old "cancel all" lived only in the removed parser). |
 | `spike/agent_spike.py` | Passes the same `review` hook as the chat. |
 | tests | `test_portal_flow.py` rewritten for the agent (12 tests); new agent tests for rejected JSON and the re-ask; `test_send_message.py`, `test_agent_guards.py`, `test_agent_config.py`, `test_rag_vector.py` updated. Assistant suite: 253 pass. |
+
+## Phase 6b follow-up (30 Nov 2026): fixes from the first live browser test
+`llm.py` (Groq failure logging, one wait on a short rate limit, `fallback_timeout`), `core.py` (`CHAT_FALLBACK_TIMEOUT_SECONDS`), `api.py` (`turn_lock`: one turn at a time per conversation), `tools.py` (re-ask on an unverified clock time and on "Shall I book"), 4 new tests (257 pass).
+
+- llm.py: recover from Groq 400 json_validate_failed (failed_generation recovery, one retry without json_mode, no slow Ollama fallback for chat turns). Suite: 268 passed.
+- llm.py: switch across GROQ_FALLBACK_MODELS on any Groq failure; Ollama fallback off by default (OLLAMA_FALLBACK_ENABLED). 268 passed.
+- 12-hour AM/PM display; server 'no free slots' message when cards have none.
+- GROQ_DEBUG_LOG=true logs the rejected model output on json_validate_failed (debug only).
+- llm.py: tool_use_failed recovery (native tool call -> app protocol); fallback models default changed. 270 passed.
+- Groq: qwen output capped at 800 tokens (free plan allows 1000 output tokens/min). 270 passed.

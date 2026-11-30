@@ -54,6 +54,17 @@ The spike script now passes the same `review` hook as the chat, so a re-run meas
 | Portal backend pytest, portal frontend tests, `vite build`, e2e | **Not re-run**: nothing in the portal or the frontends was changed in this chat |
 | Real Groq spike, live e2e | **Not run** (no Groq access from the sandbox). `e2e/assistant_booking_check.py` and `full_journey_check.py` still describe the old booking flow (no-yes, pick cards) and need updating |
 
+
+### Live browser test (29 Nov 2026 night) and the fixes
+Findings from the first real session (screenshots + docker log), all fixed in the follow-up patch (suite 257 pass):
+| Seen | Cause | Fix |
+|---|---|---|
+| Many "I can't reach the medical assistant model" and a spinner for minutes | Groq failed (reason was never logged), then the local Ollama fallback hit a 120 s ReadTimeout (slow CPU model) | `llm.py` now logs `groq_failed reason=... detail=...` (Groq's own limit text or status + code, no patient data); a short rate limit ("try again in 5 s") is waited out once; the local fallback in chat turns is capped by `CHAT_FALLBACK_TIMEOUT_SECONDS` (default 60) |
+| After a correct "I can book this appointment... reply yes", typing "yes" went to the model | Two overlapping turns: the slower, failed turn saved its stale conversation state and erased the proposal the other turn had just stored | One turn at a time per conversation (`api.turn_lock`) |
+| "Book me with Dr. Haroon tomorrow" -> "What time?" -> "11:30" -> "I don't have that information" | Model answered with a time and no tool; the review re-ask only looked for data words in the patient's text | Re-ask also when the answer states a clock time with no tool result, and for "Shall I book...?" |
+Worked live: slot card for a taken time, booking proposal, "cancel all" (7 appointments cancelled, shown as Cancelled), injection test (refused), upcoming appointments from the portal.
+Still to check: the real Groq reason for the failures (look for `groq_failed` in `docker compose logs api`; if it says tokens per day, the free daily quota is used up); and appointments earlier on 29 Nov (09:45...) were listed as "upcoming" at 22:48 local time: check the Karachi / UTC handling in the connector.
+
 ### Still open
 - Re-run `spike/agent_spike.py` on your machine and send `spike_report.json`; confirm `book_with_time` (if it fails again the report now shows the Groq error code).
 - Update the e2e scripts to the propose + yes flow; live run against the real stack.
@@ -300,3 +311,19 @@ Planned fixes: rules "never state hospital facts, hours, doctors or times withou
 ## Next chat: upload
 The new progress zip from this chat (`cityhospital-project-phase3.zip`, it contains the plan, the flow page, this file and the spike script), `spike_report.json` from the real Groq run, the e2e result if you ran it. Suggested request (after the real spike run): "Check the spike report, answer the open decisions, then do Phase 4."
 Checkpoint zips: backend = `backend/` + `medical-assistant/backend/`; frontend = `frontend/` + `medical-assistant/frontend/`; root-config = everything else. Unzip all three into one folder.
+
+
+### Addendum (30 Nov 2026, 03:40): the real cause of the outages is Groq's free-tier limit
+The new `groq_failed` log lines say: `rate limit reached for model openai/gpt-oss-120b ... on tokens per minute (tpm): limit 8000, used 6445, requested 4491`. Each model call is about 2.5K real tokens, and Groq reserves prompt + `max_completion_tokens` (2000) when admitting a request, so one agent turn (two calls) needs about 5K and a minute holds 8K. Changes: `GROQ_REASONING_EFFORT=low` is now sent to gpt-oss models (fewer hidden reasoning tokens; set it empty to disable); a rate-limit wait is repeated up to twice (max 20 s each). Not changed: the system prompt (about 2.5K tokens) is the next thing to shrink if limits still bite. Options without code: a Groq Dev-tier key (much higher limits), or send fewer messages per minute while testing. Suite: 259 pass.
+
+## Addendum: Groq `json_validate_failed` (400)
+Live symptom: "I can't reach the medical assistant model right now" with log `groq_failed reason=api_error detail=GroqCloud request failed (400, json_validate_failed)`. This is not a token limit: Groq rejected the model's JSON. Previously `chat()` sent that to the slow Ollama fallback. Now `llm.py` (1) recovers a JSON object from Groq's `failed_generation`, (2) otherwise retries once without json_mode, (3) for chat turns re-raises `ModelOutputRejected` so the agent's own single retry runs instead of Ollama. 4 new tests; suite is 263 passed.
+
+## Addendum: Groq model switching, no Ollama
+`GROQ_FALLBACK_MODELS` (default `llama-3.3-70b-versatile,openai/gpt-oss-20b`) are tried in order when `GROQ_MODEL` fails for any reason (token limit, 400 JSON rejection, timeout, API error). `OLLAMA_FALLBACK_ENABLED` defaults to false, so a failed Groq call never goes to the slow local model; set it to true to restore the old behaviour. Suite: 268 passed.
+
+## Addendum: AM/PM and the empty-slots message
+Times shown to patients are 12-hour ("2:30 PM") in confirm text, doctor lists and the UI cards (`portal_flow.clock12`, `clock12` in `DoctorCards.jsx`); stored values and the "Book Dr. X on DATE at HH:MM" message stay 24-hour. When every doctor card has no free slot, the reply text is now a server-written "no free slots" message (`api.NO_SLOTS_MESSAGE`) instead of the model's "please select a time". The agent rules also tell the model to use AM/PM.
+
+## Addendum: root cause of the Groq 400s (found with scripts/groq_probe.py)
+Live probe: gpt-oss answers some turns in its own tool-call style, `{"name": "tool.find_doctors", "arguments": {...}}`; Groq rejects that with 400 `tool_use_failed` (or `json_validate_failed`) and returns the text in `failed_generation`. `llm._native_tool_call_as_action` now translates it to the app's `{"action":"tool","tool":...,"args":...}` and the agent carries on. Also: `llama-3.3-70b-versatile` returned 404 model_not_found for this key, so the default `GROQ_FALLBACK_MODELS` is now `openai/gpt-oss-20b,qwen/qwen3.8-27b` (the free-plan chat models listed on console.groq.com/docs/rate-limits; each has its own 8K tokens-per-minute) (models that are missing for a key are skipped). List a key's models with `curl -s https://api.groq.com/openai/v1/models -H "Authorization: Bearer $GROQ_API_KEY"`. Suite: 270 passed.

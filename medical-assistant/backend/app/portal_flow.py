@@ -147,9 +147,18 @@ def has_word(lowered: str, terms) -> bool:
     return any(re.search(rf"(?<![\w\u0600-\u06ff]){re.escape(term)}(?![\w\u0600-\u06ff])", lowered) for term in terms)
 
 
+def clock12(hhmm: str) -> str:
+    """'14:30' -> '2:30 PM' (stored and sent as 24-hour; patients read AM / PM). Anything that is not HH:MM is returned unchanged."""
+    match = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*", hhmm or "")
+    if not match or int(match[1]) > 23:
+        return hhmm
+    hour = int(match[1])
+    return f"{hour % 12 or 12}:{match[2]} {'AM' if hour < 12 else 'PM'}"
+
+
 def when_text(day: str, hhmm: str, language: str) -> str:
     d = date.fromisoformat(day)
-    return words(language)["when"].format(date=f"{d:%a} {d.day} {d:%b %Y}", time=hhmm)
+    return words(language)["when"].format(date=f"{d:%a} {d.day} {d:%b %Y}", time=clock12(hhmm))
 
 
 def is_yes(lowered: str) -> bool:
@@ -187,7 +196,7 @@ def detail_lines(language: str, doctor: str, department: str, day: str, hhmm: st
     lines = [f"{w['doctor']}: {doctor}"]
     if department:
         lines.append(f"{w['department']}: {department}")
-    lines += [f"{w['date']}: {when_text(day, hhmm, language).split(',')[0].split('،')[0]}", f"{w['time']}: {hhmm}"]
+    lines += [f"{w['date']}: {when_text(day, hhmm, language).split(',')[0].split('،')[0]}", f"{w['time']}: {clock12(hhmm)}"]
     if room:
         lines.append(f"{w['room']}: {room}")
     return lines

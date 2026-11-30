@@ -4,6 +4,13 @@ import { CheckIcon, PlusIcon, PrinterIcon } from "./Icons";
 // Real doctors and free slots from the hospital database. Step 4: when the portal can book (`bookingEnabled`), a slot or "Book now"
 // sends a normal chat message ("Book Dr. X on 2026-11-30 at 10:30"); a named doctor + time is booked at once (no yes / no).
 export const bookMessage = (doctor, slot) => `Book ${doctor.name} on ${doctor.date} at ${slot}`;
+// Slots travel as 24-hour "14:30" (the booking message and the portal use that); patients see "2:30 PM".
+export const clock12 = (hhmm) => {
+  const match = /^\s*(\d{1,2}):(\d{2})\s*$/.exec(hhmm || "");
+  if (!match || Number(match[1]) > 23) return hhmm;
+  const hour = Number(match[1]);
+  return `${hour % 12 || 12}:${match[2]} ${hour < 12 ? "AM" : "PM"}`;
+};
 const initials = (name) => name.replace(/^dr\.?\s+/i, "").split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() || "").join("");
 
 function dayLabel(iso) {
@@ -22,7 +29,7 @@ function DoctorCard({ t, doctor, bookingEnabled, busy, onBook }) {
         <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-tint text-[14px] font-bold text-brand-800">{initials(doctor.name)}</span>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[16px] font-bold text-ink">{doctor.name}</p>
-          <p className="text-[14px] text-ink-soft">{detail}{first ? ` · ${t("nextSlot")} ${dayLabel(doctor.date)} ${first}` : ` · ${t("noSlots")}`}</p>
+          <p className="text-[14px] text-ink-soft">{detail}{first ? ` · ${t("nextSlot")} ${dayLabel(doctor.date)} ${clock12(first)}` : ` · ${t("noSlots")}`}</p>
         </div>
         <button type="button" disabled={!live || !first} onClick={() => onBook(bookMessage(doctor, first))} title={bookingEnabled ? undefined : t("bookingSoon")}
           className={`shrink-0 rounded-xl bg-brand-700 px-5 py-3 text-[15px] font-bold text-white ${live && first ? "hover:bg-brand-800" : "cursor-not-allowed opacity-50"}`}>{t("bookNow")}</button>
@@ -33,7 +40,7 @@ function DoctorCard({ t, doctor, bookingEnabled, busy, onBook }) {
           <div className="flex flex-wrap gap-2">
             {doctor.slots.map((slot) => (
               <button key={slot} type="button" disabled={!live} onClick={() => onBook(bookMessage(doctor, slot))} title={bookingEnabled ? undefined : t("bookingSoon")}
-                className={`rounded-xl border border-brand-700 px-4 py-2 text-[15px] font-bold text-brand-800 ${live ? "hover:bg-brand-tint" : "cursor-not-allowed opacity-50"}`}>{slot}</button>
+                className={`rounded-xl border border-brand-700 px-4 py-2 text-[15px] font-bold text-brand-800 ${live ? "hover:bg-brand-tint" : "cursor-not-allowed opacity-50"}`}>{clock12(slot)}</button>
             ))}
           </div>
         </div>
@@ -73,7 +80,7 @@ export function HospitalCard({ t, heading, hospital }) {
 // All values come from the portal's own record. "Print token" asks the portal page to open the real token page (where it is printed / saved as PDF).
 export function AppointmentCard({ t, heading, appointment }) {
   const patient = appointment.patient?.name ? `${appointment.patient.name}${appointment.patient.age != null ? ` · ${appointment.patient.age} y` : ""}` : "";
-  const when = appointment.date ? `${dayLabel(appointment.date)}${appointment.time ? ` · ${appointment.time}` : ""}` : appointment.time;
+  const when = appointment.date ? `${dayLabel(appointment.date)}${appointment.time ? ` · ${clock12(appointment.time)}` : ""}` : clock12(appointment.time);
   const details = [["apptPatient", patient], ["apptBooking", appointment.booking_no], ["apptDoctor", appointment.doctor_name], ["apptDepartment", appointment.department], ["apptDateTime", when], ["apptRoom", appointment.room]].filter(([, value]) => value);
   const status = appointment.status ? (t(`status_${appointment.status}`) !== `status_${appointment.status}` ? t(`status_${appointment.status}`) : appointment.status) : "";
   const canPrint = Boolean(appointment.id && appointment.token_no && parentOrigin && window.parent !== window);

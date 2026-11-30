@@ -223,3 +223,15 @@ def test_rename_and_delete_a_chat(monkeypatch, tmp_path):
         assert client.get(base, params={"patient_id": PATIENT}).json()["title"] == "My heart"
         assert client.delete(base, params={"patient_id": PATIENT}).status_code == 200
         assert client.get(base, params={"patient_id": PATIENT}).status_code == 404
+
+
+def test_clock_times_are_shown_with_am_pm():
+    from app import portal_flow
+    assert [portal_flow.clock12(t) for t in ("00:15", "09:05", "12:00", "13:30", "23:59", "bad")] == ["12:15 AM", "9:05 AM", "12:00 PM", "1:30 PM", "11:59 PM", "bad"]
+    assert "2:30 PM" in portal_flow.when_text("2026-12-01", "14:30", "english")
+    assert "2:30 PM" in " ".join(portal_flow.detail_lines("english", "Dr. A", "Cardiology", "2026-12-01", "14:30", ""))
+
+
+def test_cards_with_no_slots_never_ask_the_patient_to_pick_a_time():
+    from app import api
+    assert "no free slots" in api.NO_SLOTS_MESSAGE["english"].lower() and set(api.NO_SLOTS_MESSAGE) == {"english", "urdu", "roman"}

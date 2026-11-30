@@ -168,7 +168,7 @@ def find_patient_facts(patient_id: str, question: str):
     matches = []
     for row in rows:
         content = f"{row['category']} {row['content']}".lower()
-        if not terms or any(term in content for term in terms):
+        if terms and any(term in content for term in terms):      # no searchable word ("hi", "ok") means NO records, never all of them
             matches.append({"category": row["category"], "content": row["content"], "metadata": db.json_value(row["metadata"], {})})
     return matches[:8]
 
@@ -348,7 +348,10 @@ def structured_to_text(reply: dict, language: str) -> str:
     return "\n".join(lines).replace("**", "")
 
 
-def get_history(conversation_id: str):
+def get_history(conversation_id: str, limit: int | None = None):
+    """The chat so far for the model, oldest to newest, cut to the last `limit` messages (default settings.CHAT_HISTORY_MESSAGES).
+    The newest message (the one being answered) is always kept, and the cut never starts on an assistant reply."""
+    limit = settings.CHAT_HISTORY_MESSAGES if limit is None else limit
     with db.connect() as conn:
         rows = conn.execute("SELECT role, content FROM messages WHERE conversation_id=? ORDER BY id", (conversation_id,)).fetchall()
     # Messages are already oldest to newest, so keep that order for the model.
@@ -359,6 +362,10 @@ def get_history(conversation_id: str):
         if row["role"] == "assistant" and row["content"] in canned:
             continue
         history.append({"role": row["role"], "content": row["content"]})
+    if limit and len(history) > limit:
+        history = history[-limit:]
+        while len(history) > 1 and history[0]["role"] != "user":
+            history.pop(0)
     return history
 
 
@@ -526,6 +533,13 @@ def prompt_notes(payload, conversation_id: str, language: str, reply_to) -> list
     return notes
 
 
+NO_SLOTS_MESSAGE = {
+    "english": "There are no free slots for that doctor in the next 30 days. You can try another doctor or another day.",
+    "urdu": "اس ڈاکٹر کے اگلے 30 دنوں میں کوئی خالی وقت نہیں ہے۔ آپ کسی اور ڈاکٹر یا دن کی کوشش کر سکتے ہیں۔",
+    "roman": "Is doctor ke agle 30 dinon mein koi khali waqt nahi hai. Aap kisi aur doctor ya din ki koshish kar sakte hain.",
+}
+
+
 async def agent_reply(request: Request, payload, conversation_id: str, language: str, portal_on: bool, reply_to, model_options: dict, state: dict | None = None):
     """(answer, structured, result) for one chat turn with the agent loop. Raises ClientGone if the browser left.
     `state` is the conversation state; booking proposals live in it and the caller saves it after the turn."""
@@ -560,9 +574,11 @@ async def agent_reply(request: Request, payload, conversation_id: str, language:
     if agent_tools.ungrounded_facts(run.reply, run.tool_calls):     # spike finding: hours / phone numbers stated with no tool result are never shown
         return agent_tools.NO_FACTS_MESSAGE.get(language, agent_tools.NO_FACTS_MESSAGE["english"]), None, result
     structured = agent_tools.assemble_reply(run.reply, run.tool_calls, portal_on, state)
+    if structured.get("type") == "doctors" and structured.get("doctors") and not any(d.get("slots") for d in structured["doctors"]):
+        structured = {**structured, "message": NO_SLOTS_MESSAGE.get(language, NO_SLOTS_MESSAGE["english"])}     # never "please select a time" over cards that have none
     answer = structured_to_text(structured, language) if structured["type"] in ("medical", "message") else structured.get("message") or ""
     if structured["type"] == "doctors" and not answer:
-        answer = doctor_list([{**d, "hospital": d["department"], "availability": d["slots"]} for d in structured["doctors"]], language)
+        answer = doctor_list([{**d, "hospital": d["department"], "availability": [portal_flow.clock12(t) for t in d["slots"]]} for d in structured["doctors"]], language)
     return answer, structured, result
 
 
@@ -582,8 +598,23 @@ async def triage_reply(request: Request, payload, conversation_id: str, language
     return (safe_fallback_text(raw_text) if raw_text else NO_REPLY_MESSAGE), None, result   # never raw JSON
 
 
+_turn_locks: dict[str, asyncio.Lock] = {}
+
+
+def turn_lock(conversation_id: str) -> asyncio.Lock:
+    """One turn at a time per conversation. Without it, two overlapping messages (the patient sends again while the first is still waiting for the model)
+    each load the state at the start and the slower one saves its stale copy at the end, erasing a booking proposal the other one just stored
+    (seen live: "yes" then got no proposal and went to the model)."""
+    return _turn_locks.setdefault(conversation_id, asyncio.Lock())
+
+
 @router.post("/chat/sessions/{conversation_id}/messages", dependencies=[Depends(require_scope("chat:write"))])
 async def send_message(conversation_id: str, payload: MessageRequest, request: Request):
+    async with turn_lock(conversation_id):
+        return await _send_message(conversation_id, payload, request)
+
+
+async def _send_message(conversation_id: str, payload: MessageRequest, request: Request):
     started = time.perf_counter()
     with db.connect() as conn:
         session = conn.execute("SELECT * FROM conversations WHERE id=? AND patient_id=?", (conversation_id, payload.patient_id)).fetchone()
@@ -595,7 +626,8 @@ async def send_message(conversation_id: str, payload: MessageRequest, request: R
 
     user_text = payload.message.strip()
     language = await detect_language(user_text, provider=payload.provider, groq_model=payload.groq_model, ollama_model=payload.ollama_model, auto_fallback=payload.auto_fallback)
-    model_options = {"provider": payload.provider, "groq_model": payload.groq_model, "ollama_model": payload.ollama_model, "auto_fallback": payload.auto_fallback}
+    model_options = {"provider": payload.provider, "groq_model": payload.groq_model, "ollama_model": payload.ollama_model, "auto_fallback": payload.auto_fallback,
+                     "fallback_timeout": settings.CHAT_FALLBACK_TIMEOUT_SECONDS}
     # With the hospital connection on and the portal bridge present, bookings go through the portal (see portal_flow.py and proposals.py).
     portal_on = bool(payload.portal_bridge and connector.configured)
     state.pop("pending_booking", None)     # the old local test booking was removed in phase 6b; a stale one from an old chat must not linger

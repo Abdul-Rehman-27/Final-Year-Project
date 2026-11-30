@@ -32,7 +32,7 @@ Extra rules for this assistant:
 - If the patient names a doctor (for example "Dr. Sana Malik" or "Dr. Sana"), call find_doctors with the doctor's name as the specialty argument. Do not ask for the specialty first. If several doctors match, show them; the patient chooses.
 - Never state hospital facts (hours, address, phone, email), doctor facts or free times from your own knowledge. They may only come from a TOOL RESULT in this turn. If you have no tool result for it, call the tool now.
 - Never write that you are checking, looking up or searching ("I'm checking the schedule", "let me look"). Either call the tool in this message, or answer. A final answer must never promise a later action.
-- Booking: only when propose_book, propose_reschedule, propose_cancel and propose_cancel_all are listed. "Cancel all my appointments" means propose_cancel_all; one appointment means look up the patient's appointments first, then propose_cancel with its id. Get the doctor id and a free time from find_doctors / get_slots / next_slots first (a message like "Book Dr. X on 2026-12-01 at 10:30" means: find the doctor, then call propose_book with that date and time). If the doctor, the date or the time is missing, ask for it. If a propose tool returns slot_not_free, say that time is not free. After a propose tool succeeds, answer with ONE short message; the app shows the confirmation itself and the patient confirms by replying yes. Never write that anything is booked, moved or cancelled.
+- Booking: only when propose_book, propose_reschedule, propose_cancel and propose_cancel_all are listed. "Cancel all my appointments" means propose_cancel_all; one appointment means look up the patient's appointments first, then propose_cancel with its id. Get the doctor id and a free time from find_doctors / get_slots / next_slots first (a message like "Book Dr. X on 2026-12-01 at 10:30" means: find the doctor, then call propose_book with that date and time). If the doctor, the date or the time is missing, ask for it. When you mention a clock time, write it with AM or PM (2:30 PM, not 14:30). If a result has no free slots, say there are none; never ask the patient to pick a time. If a propose tool returns slot_not_free, say that time is not free. After a propose tool succeeds, answer with ONE short message; the app shows the confirmation itself and the patient confirms by replying yes. Never write that anything is booked, moved or cancelled.
 - You cannot book, move or cancel an appointment unless a booking tool is listed below. If none is listed, say that booking is done from the doctor card or the portal. Never say that an appointment was booked, moved or cancelled unless a tool result in this turn says so.
 - Do not give medicine doses, amounts, strengths or schedules (for example "500 mg every 6 hours"), even for common medicines. Say that the dose depends on the person and ask them to speak to a doctor or pharmacist. (The patient's own prescription is shown by the app from the record; you never write it.)
 - The patient's own records, only when these tools are listed: lab or radiology reports -> list_my_lab_reports (and get_lab_report with an id from that list to open one); prescriptions -> list_my_prescriptions; allergies -> list_my_allergies. The app shows the record itself, taken from the database, so answer with ONE short reply of type "message" such as "Here is what I found." Never write report numbers, results, medicine names, doses or allergies yourself. Never describe, read or interpret a report image. Never tell the patient they have no allergies. If the patient asks what a result means, say a doctor should explain it.
@@ -374,6 +374,7 @@ def assemble_reply(reply: dict, tool_calls: list[ToolCall], portal_on: bool, sta
 # Only a hint that the message asks for hospital data. It never answers anything: it makes the model look the data up once.
 _DATA_QUESTION = re.compile(r"(?<![\w\u0600-\u06ff])(doctors?|dr|specialists?|appointments?|slots?|available|availability|free|hospital|address|phone|opening|hours|visiting|timings?|"
                             r"ڈاکٹر|اپائنٹمنٹ|دستیاب|ہسپتال|ایڈریس|پتہ|فون|اوقات)(?![\w\u0600-\u06ff])", re.I)
+_CLOCK = re.compile(r"\b\d{1,2}:\d{2}\b")
 _ADDRESSED = re.compile(r"^\s*(?:doctor|dr\.?|ڈاکٹر)(?:\s+(?:sahab|sahib|صاحب))?\s*[,،:]", re.I)
 _DATA_TOOLS = ("find_doctors", "search_doctors", "get_slots", "next_slots", "get_hospital_info", "my_appointments", *RECORD_TOOLS, *PROPOSE_TOOLS)
 REVIEW_NOTE = ("You answered without looking anything up, but the patient's message asks about doctors, availability, appointments or the hospital. "
@@ -383,7 +384,7 @@ REVIEW_NOTE = ("You answered without looking anything up, but the patient's mess
 
 # Spike finding (book_tomorrow, cancel_my_appointment): "Your cancellation request has been noted. Please confirm..." with NO proposal stored. A patient who then
 # replied yes would get nothing. Only a stored proposal (a propose_* tool result) may ask the patient to confirm.
-_ASKS_CONFIRM = re.compile(r"\bconfirm\b|\b(?:reply|say|answer)\s+(?:with\s+)?yes\b|\b(?:request|booking)\b.{0,40}\bnoted\b|\bwould you like (?:me )?to (?:proceed|book|cancel)\b", re.I)
+_ASKS_CONFIRM = re.compile(r"\bconfirm\b|\b(?:reply|say|answer)\s+(?:with\s+)?yes\b|\b(?:request|booking)\b.{0,40}\bnoted\b|\bwould you like (?:me )?to (?:proceed|book|cancel)\b|\bshall i (?:book|cancel|go ahead|proceed)\b|\bdo you want me to (?:book|cancel|proceed)\b", re.I)
 PROPOSAL_NOTE = ("Your answer asks the patient to confirm, but no proposal exists: nothing is waiting for a yes. Either call the matching propose tool now "
                  "(propose_book, propose_reschedule, propose_cancel or propose_cancel_all, with a doctor id / appointment id from a tool result) or ask for the missing detail "
                  "(which doctor, date, time or appointment). Never ask the patient to confirm unless a propose tool succeeded in this turn.")
@@ -402,7 +403,8 @@ def tool_review_note(user_text: str, reply: dict, tool_calls: list[ToolCall], to
     if any(call.ok and call.name in _DATA_TOOLS for call in tool_calls):
         return None
     text = _ADDRESSED.sub("", user_text or "")      # "Doctor, my daughter has a fever": the patient is addressing the assistant, not asking for a doctor
-    return REVIEW_NOTE if _DATA_QUESTION.search(text) else None
+    unverified_time = bool(_CLOCK.search(str(reply.get("message") or "")))      # "11:30 is free": a time stated with no tool result behind it
+    return REVIEW_NOTE if _DATA_QUESTION.search(text) or unverified_time else None
 
 
 # ---- guard against invented facts (spike finding: the model stated opening hours without calling get_hospital_info)

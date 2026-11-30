@@ -370,3 +370,212 @@ def test_tool_review_note_catches_a_confirm_request_with_no_proposal():
     assert tools.tool_review_note("Please cancel my appointment", noted, [stored], names) is None             # a stored proposal may ask for the yes
     assert tools.tool_review_note("Please cancel my appointment", noted, [], {"find_doctors"}) != tools.PROPOSAL_NOTE   # no propose tool offered (standalone): the other rule decides
     assert tools.tool_review_note("hi", {"type": "message", "message": "Which doctor would you like?"}, [], names) is None
+
+
+# ------------------------------------------------------------------ live findings (29 Nov, first browser test)
+def test_review_catches_a_time_stated_without_a_tool_and_shall_i_book():
+    """Live: after 'What time?' the patient typed '11:30'; the model answered with a time and no tool, and the guard then showed 'I don't have that information'."""
+    from app import tools
+    names = {"find_doctors", "get_slots", "propose_book"}
+    free = {"type": "message", "message": "Dr. Haroon is free tomorrow at 11:30."}
+    assert tools.tool_review_note("11:30", free, [], names) == tools.REVIEW_NOTE                                        # no data word in "11:30", but a time with no tool
+    assert tools.tool_review_note("11:30", free, [agent.ToolCall("get_slots", True, {})], names) is None
+    assert tools.tool_review_note("hi", {"type": "message", "message": "Shall I book it?"}, [], names) == tools.PROPOSAL_NOTE
+
+
+def test_retry_wait_is_read_from_the_header_or_the_message():
+    from app import llm
+
+    class R:
+        def __init__(self, headers=None):
+            self.headers = headers or {}
+    assert llm.retry_wait_seconds(R({"retry-after": "7"})) == 7.0
+    assert llm.retry_wait_seconds(R(), "rate limit reached ... please try again in 5.2s.") == 5.2
+    assert llm.retry_wait_seconds(R(), "please try again in 350ms") == 0.35
+    assert llm.retry_wait_seconds(R(), "please try again in 1h2m3s") == 3723.0
+    assert llm.retry_wait_seconds(R(), "something else") is None
+
+
+def test_a_short_groq_rate_limit_is_waited_out_once_and_a_long_one_is_not(monkeypatch):
+    import asyncio
+    from app import llm
+    sleeps, calls = [], []
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+    monkeypatch.setattr(llm.asyncio, "sleep", fake_sleep)
+
+    def limited(wait):
+        async def groq(messages, *a, **k):
+            calls.append(wait)
+            if len(calls) == 1:
+                error = llm.TokenLimitReached("tokens per minute")
+                error.wait = wait
+                raise error
+            return {"text": "ok", "usage": {}, "provider": "groq", "model": "m", "finish_reason": "stop"}
+        return groq
+    monkeypatch.setattr(llm, "groq_chat", limited(4.0))
+    assert asyncio.run(llm.chat([{"role": "user", "content": "x"}]))["provider"] == "groq" and sleeps == [4.5]          # waited, then answered by Groq
+
+    calls.clear()
+    sleeps.clear()
+    monkeypatch.setattr(llm, "groq_chat", limited(3600.0))
+
+    async def no_ollama(*a, **k):
+        raise RuntimeError("down")
+    monkeypatch.setattr(llm, "ollama_chat", no_ollama)
+    result = asyncio.run(llm.chat([{"role": "user", "content": "x"}]))                                                    # a daily-quota wait is not slept through: the next Groq model answers
+    assert sleeps == [] and result["provider"] == "groq"
+
+
+def test_overlapping_turns_of_one_conversation_are_serialised():
+    import asyncio
+    from app import api
+    assert api.turn_lock("c1") is api.turn_lock("c1") and api.turn_lock("c1") is not api.turn_lock("c2")
+    order = []
+
+    async def turn(name, delay):
+        async with api.turn_lock("c-order"):
+            order.append(f"{name}-start")
+            await asyncio.sleep(delay)
+            order.append(f"{name}-end")
+
+    async def both():
+        await asyncio.gather(turn("a", 0.05), turn("b", 0))
+    asyncio.run(both())
+    assert order == ["a-start", "a-end", "b-start", "b-end"]                # b never starts before a has saved its state
+
+
+def test_gpt_oss_gets_low_reasoning_effort_and_other_models_do_not(monkeypatch):
+    import asyncio
+    import httpx
+    from app import llm
+    sent = []
+
+    def handler(request):
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}], "usage": {}})
+    real = httpx.AsyncClient
+    monkeypatch.setattr(llm.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(llm.settings, "GROQ_API_KEY", "k")
+    asyncio.run(llm.groq_chat([{"role": "user", "content": "x"}], model="openai/gpt-oss-120b"))
+    asyncio.run(llm.groq_chat([{"role": "user", "content": "x"}], model="model-b"))
+    assert sent[0]["reasoning_effort"] == "low" and "reasoning_effort" not in sent[1]
+
+
+def test_the_rate_limit_wait_is_repeated_once_more_then_gives_up(monkeypatch):
+    import asyncio
+    from app import llm
+    sleeps = []
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    async def always_limited(*a, **k):
+        error = llm.TokenLimitReached("tokens per minute")
+        error.wait = 5.0
+        raise error
+    monkeypatch.setattr(llm.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(llm, "groq_chat", always_limited)
+    with pytest.raises(llm.TokenLimitReached):
+        asyncio.run(llm._groq_waiting_once([], 10, False, None, 5))
+    assert sleeps == [5.5, 5.5]                                           # two waits, three tries, then the error reaches the fallback
+
+
+def test_json_object_is_found_inside_stray_text():
+    from app import llm
+    assert llm._json_object_in('```json\n{"action": "final", "reply": {"type": "message", "message": "x"}}\n``` done') == '{"action": "final", "reply": {"type": "message", "message": "x"}}'
+    assert llm._json_object_in("no json here") is None and llm._json_object_in('{"broken": ') is None and llm._json_object_in("[1, 2]") is None
+
+
+def _rejecting(monkeypatch, llm, generation, then_ok=True):
+    seen = []
+
+    async def groq(messages, max_tokens=0, json_mode=False, model=None, timeout=0):
+        seen.append(json_mode)
+        if json_mode or not then_ok:
+            error = llm.ModelOutputRejected("GroqCloud request failed (400, json_validate_failed).")
+            error.failed_generation = generation
+            raise error
+        return {"text": '{"action": "final", "reply": {"type": "message", "message": "plain"}}', "usage": {}, "provider": "groq", "model": "m", "finish_reason": "stop"}
+    monkeypatch.setattr(llm, "groq_chat", groq)
+    return seen
+
+
+def test_groq_json_rejection_is_recovered_from_failed_generation(monkeypatch):
+    from app import llm
+    seen = _rejecting(monkeypatch, llm, 'Sure! {"action": "final", "reply": {"type": "message", "message": "hi"}}')
+    result = asyncio.run(llm.chat([{"role": "user", "content": "x"}], json_mode=True, fallback_timeout=60))
+    assert json.loads(result["text"])["reply"]["message"] == "hi" and seen == [True]          # no second Groq call needed
+
+
+def test_groq_json_rejection_without_usable_text_retries_once_without_json_mode(monkeypatch):
+    from app import llm
+    seen = _rejecting(monkeypatch, llm, "garbage")
+    result = asyncio.run(llm.chat([{"role": "user", "content": "x"}], json_mode=True, fallback_timeout=60))
+    assert seen == [True, False] and json.loads(result["text"])["reply"]["message"] == "plain"
+
+
+def test_a_chat_turn_gets_the_rejection_not_the_slow_local_model(monkeypatch):
+    from app import llm
+    _rejecting(monkeypatch, llm, "garbage", then_ok=False)
+
+    async def ollama(*a, **k):
+        raise AssertionError("the local model must not be tried for chat turns")
+    monkeypatch.setattr(llm, "ollama_chat", ollama)
+    with pytest.raises(llm.ModelOutputRejected):
+        asyncio.run(llm.chat([{"role": "user", "content": "x"}], json_mode=True, fallback_timeout=60))
+
+
+def test_groq_switches_to_the_next_model_and_never_uses_ollama(monkeypatch):
+    from app import llm
+    tried = []
+    monkeypatch.setattr(llm.settings, "GROQ_FALLBACK_MODELS", "model-a,model-b")
+
+    async def groq(messages, max_tokens=0, json_mode=False, model=None, timeout=0):
+        tried.append(model)
+        if model != "model-b":
+            raise llm.GroqAPIError("GroqCloud request failed (500).")
+        return {"text": "{}", "usage": {}, "provider": "groq", "model": model, "finish_reason": "stop"}
+
+    async def ollama(*a, **k):
+        raise AssertionError("ollama must not be used")
+    monkeypatch.setattr(llm, "groq_chat", groq)
+    monkeypatch.setattr(llm, "ollama_chat", ollama)
+    result = asyncio.run(llm.chat([{"role": "user", "content": "x"}], json_mode=True, fallback_timeout=60))
+    assert result["model"] == "model-b" and tried[0] == llm.settings.GROQ_MODEL
+
+
+def test_all_groq_models_failing_raises_without_ollama(monkeypatch):
+    from app import llm
+
+    async def groq(*a, **k):
+        raise llm.GroqAPIError("down")
+
+    async def ollama(*a, **k):
+        raise AssertionError("ollama must not be used")
+    monkeypatch.setattr(llm, "groq_chat", groq)
+    monkeypatch.setattr(llm, "ollama_chat", ollama)
+    with pytest.raises(Exception):
+        asyncio.run(llm.chat([{"role": "user", "content": "x"}], fallback_timeout=60))
+
+
+def test_a_native_tool_call_is_translated_to_the_app_protocol():
+    from app import llm
+    assert json.loads(llm._native_tool_call_as_action('{"name": "tool.find_doctors", "arguments": {"specialty":"Dr. Haroon"}}')) == {"action": "tool", "tool": "find_doctors", "args": {"specialty": "Dr. Haroon"}}
+    assert json.loads(llm._native_tool_call_as_action('{"name": "functions.get_slots", "arguments": {"doctor_id": 3, "date_text": "2026-12-01"}}'))["tool"] == "get_slots"
+    own = '{"action": "final", "reply": {"type": "message", "message": "x"}}'
+    assert llm._native_tool_call_as_action(own) == own and llm._native_tool_call_as_action("nothing") is None and llm._native_tool_call_as_action('{"name": 5}') is None
+
+
+def test_tool_use_failed_is_recovered_from_failed_generation(monkeypatch):
+    from app import llm
+    _rejecting(monkeypatch, llm, '{"name": "tool.find_doctors", "arguments": {"specialty": "Haroon"}}')
+    result = asyncio.run(llm.chat([{"role": "user", "content": "x"}], json_mode=True, fallback_timeout=60))
+    assert json.loads(result["text"]) == {"action": "tool", "tool": "find_doctors", "args": {"specialty": "Haroon"}}
+
+
+def test_qwen_output_is_capped_for_the_free_plan():
+    from app import llm
+    assert llm.output_cap("qwen/qwen3.8-27b", 2000) == 800 and llm.output_cap("qwen/qwen3.8-27b", 300) == 300
+    assert llm.output_cap("openai/gpt-oss-120b", 2000) == 2000
