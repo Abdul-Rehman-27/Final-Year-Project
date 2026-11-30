@@ -7,6 +7,7 @@ import Card from "../../components/common/Card.jsx";
 import ConfirmDialog from "../../components/common/ConfirmDialog.jsx";
 import Input from "../../components/common/Input.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import SystemHealthPanel from "../../components/admin/SystemHealthPanel.jsx";
 import Select from "../../components/common/Select.jsx";
 import Toggle from "../../components/common/Toggle.jsx";
 import useAdminSocket from "../../hooks/useAdminSocket.js";
@@ -376,6 +377,8 @@ export default function AdminKnowledgeBase() {
   return (
     <>
       <PageHeader title={t("admin.nav.knowledgeBase")} subtitle={t("admin.knowledgeBase.subtitle")} />
+
+      <SystemHealthPanel />
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">

@@ -23,10 +23,13 @@ from app.db.migrations.v009_followups import upgrade as migrate_followups
 from app.db.migrations.v010_chat_reply_to import upgrade as migrate_chat_reply_to
 from app.db.migrations.v011_chat_deleted_at import upgrade as migrate_chat_deleted_at
 from app.db.migrations.v012_allergies import upgrade as migrate_allergies
+from app.db.migrations.v013_system_health import upgrade as migrate_system_health
+from app.db.migrations.v014_reception import upgrade as migrate_reception
 from app.models.user import User
 from app.core.security import decode_access_token
 from app.services.admin_health import monitor_services
 from app.services.chatbot_admin import build_initial_state
+from app.services.system_health import monitor_system_health
 from app.services.websocket_manager import manager
 
 
@@ -45,13 +48,17 @@ async def lifespan(app: FastAPI):
     migrate_chat_reply_to(engine)
     migrate_chat_deleted_at(engine)
     migrate_allergies(engine)
+    migrate_system_health(engine)
+    migrate_reception(engine)
     health_task = asyncio.create_task(monitor_services())
+    system_health_task = asyncio.create_task(monitor_system_health())
     yield
-    health_task.cancel()
-    try:
-        await health_task
-    except asyncio.CancelledError:
-        pass
+    for task in (health_task, system_health_task):
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title="CityHospital API", version="0.1.0", lifespan=lifespan)

@@ -168,7 +168,7 @@ def find_patient_facts(patient_id: str, question: str):
     matches = []
     for row in rows:
         content = f"{row['category']} {row['content']}".lower()
-        if terms and any(term in content for term in terms):      # no searchable word ("hi", "ok") means NO records, never all of them
+        if not terms or any(term in content for term in terms):
             matches.append({"category": row["category"], "content": row["content"], "metadata": db.json_value(row["metadata"], {})})
     return matches[:8]
 
@@ -348,10 +348,7 @@ def structured_to_text(reply: dict, language: str) -> str:
     return "\n".join(lines).replace("**", "")
 
 
-def get_history(conversation_id: str, limit: int | None = None):
-    """The chat so far for the model, oldest to newest, cut to the last `limit` messages (default settings.CHAT_HISTORY_MESSAGES).
-    The newest message (the one being answered) is always kept, and the cut never starts on an assistant reply."""
-    limit = settings.CHAT_HISTORY_MESSAGES if limit is None else limit
+def get_history(conversation_id: str):
     with db.connect() as conn:
         rows = conn.execute("SELECT role, content FROM messages WHERE conversation_id=? ORDER BY id", (conversation_id,)).fetchall()
     # Messages are already oldest to newest, so keep that order for the model.
@@ -362,16 +359,20 @@ def get_history(conversation_id: str, limit: int | None = None):
         if row["role"] == "assistant" and row["content"] in canned:
             continue
         history.append({"role": row["role"], "content": row["content"]})
-    if limit and len(history) > limit:
-        history = history[-limit:]
-        while len(history) > 1 and history[0]["role"] != "user":
-            history.pop(0)
     return history
 
 
 @router.get("/health")
 async def health():
     return {"status": "ok", "models": await connectivity()}
+
+
+@router.get("/health/vector")
+async def health_vector():
+    """Vector database status for the portal's admin screen (counts only)."""
+    from app.vector_health import vector_health
+
+    return await vector_health()
 
 
 @router.post("/evaluation/respond", dependencies=[Depends(require_scope("chat:write"))])
@@ -732,6 +733,41 @@ async def summarize_by_patient(payload: PatientSummaryRequest):
         records.update(CityHospitalSource().records(payload.patient_id, payload.doctor_id, payload.appointment_id))
         records["documents"] = [item.model_dump() for item in payload.documents or []]
     return await _summary_response(payload.patient_id, records, payload.force)
+
+
+class SummarizerEvaluationRequest(BaseModel):
+    patient_id: str = Field(min_length=1, max_length=128)
+    provider: str = Field(pattern="^(groq|ollama)$")
+    model: str = Field(min_length=1, max_length=160)
+
+
+@router.post("/evaluation/summarize-patient", dependencies=[Depends(require_scope("summarizer:write"))])
+async def evaluation_summarize_patient(payload: SummarizerEvaluationRequest):
+    """Research evaluation only: summarize one patient with the chosen model and return the summary together with the
+    source records text and the recorded items (medicines, tests, allergies) the portal scores it against.
+    Nothing is cached or stored, and the doctor-facing /summaries routes are not touched."""
+    from app.summarizer.markdown import records_to_markdown
+    if settings.RECORD_SOURCE != "cityhospital":
+        raise HTTPException(409, "Patient records are not connected to this assistant (RECORD_SOURCE is not cityhospital).")
+    records = CityHospitalSource().records(payload.patient_id)
+    markdown, _sources, _warnings = records_to_markdown(records)
+    if not markdown.strip():
+        raise HTTPException(422, "No readable patient records were found for this patient.")
+    options = {"provider": payload.provider, "auto_fallback": False,
+               "groq_model": payload.model if payload.provider == "groq" else None,
+               "ollama_model": payload.model if payload.provider == "ollama" else None}
+    try:
+        result = await summarize_records(records, llm_options=options)
+    except SummaryTimeout as exc:
+        raise HTTPException(504, "The summary took too long.") from exc
+    except Exception as exc:
+        logger.info("evaluation summary failed patient_id=%s", payload.patient_id)
+        raise HTTPException(503, "Could not create a validated summary with the selected model.") from exc
+    clean = lambda rows, key: [str(row.get(key)).strip() for row in rows if str(row.get(key) or "").strip()]
+    return {"fields": result["fields"], "markdown": markdown, "truncated": result["truncated"],
+            "recorded": {"medicines": clean(records.get("prescriptions", []), "medicine"),
+                         "tests": clean(records.get("reports", []), "test_name"),
+                         "allergies": clean(records.get("allergies", []), "substance")}}
 
 
 @router.post("/summaries", dependencies=[Depends(require_scope("summarizer:write"))])

@@ -7,6 +7,9 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from app.models.evaluation import BenchmarkQuery, EvaluationRun
 from app.db.session import SessionLocal
+from app.core.config import settings
+from app.models.portal import PortalLabReport, PortalPatientAllergy, PortalPrescription
+from app.models.user import User
 from app.services.medical_assistant_client import MedicalAssistantError, request
 from app.models.evaluation import utcnow
 
@@ -42,6 +45,90 @@ def rouge_l(reference: str, prediction: str) -> float:
     lcs = previous[-1]
     precision, recall = lcs / len(right), lcs / len(left)
     return round(2 * precision * recall / (precision + recall), 3) if precision + recall else 0.0
+
+
+MISSING_TEXT = "not documented in the provided records"
+
+
+def summarizer_scores(fields: dict, source_text: str, recorded: dict) -> dict:
+    """Score one generated patient summary against the records it was written from (text matching, no model involved).
+
+    rougeL: ROUGE-L F1 between the source records text and the summary text.
+    coverage: share of the recorded medicines, lab/radiology tests and allergies named anywhere in the summary.
+    allergyRecall: share of the recorded allergies named in the summary's allergies field.
+    A score is None when the patient has nothing recorded to check it against.
+    """
+    values = {key: str(value or "") for key, value in (fields or {}).items()}
+    summary_text = "\n".join(value for value in values.values() if normalized(value) != MISSING_TEXT)
+    haystack = normalized(summary_text)
+    allergy_haystack = normalized(values.get("allergies", ""))
+    named = lambda item, text: bool(normalized(item)) and normalized(item) in text
+    medicines, tests, allergies = (recorded.get(key) or [] for key in ("medicines", "tests", "allergies"))
+    items = [*medicines, *tests, *allergies]
+    return {
+        "rougeL": rouge_l(source_text, summary_text) if summary_text.strip() else 0.0,
+        "coverage": round(sum(named(item, haystack) for item in items) / len(items), 3) if items else None,
+        "allergyRecall": round(sum(named(item, allergy_haystack) for item in allergies) / len(allergies), 3) if allergies else None,
+        "recordedItems": len(items), "recordedAllergies": len(allergies),
+    }
+
+
+def average(values):
+    values = [value for value in values if value is not None]
+    return round(sum(values) / len(values), 3) if values else None
+
+
+def aggregate_summarizer(state: dict) -> dict:
+    ok = [row for row in state.get("patients", []) if not row.get("error")]
+    return {**state, "rougeL": average(row.get("rougeL") for row in ok), "coverage": average(row.get("coverage") for row in ok),
+            "allergyRecall": average(row.get("allergyRecall") for row in ok)}
+
+
+def patient_overview(db, patient_ids: list[int] | None = None) -> list[dict]:
+    """Active patients with how much recorded data each has (shown in the benchmark screen's patient picker)."""
+    from sqlalchemy import func
+    query = select(User).where(User.role == "patient", User.is_active.is_(True)).order_by(User.full_name, User.id)
+    if patient_ids is not None:
+        query = query.where(User.id.in_(patient_ids))
+    users = db.scalars(query).all()
+    count = lambda model, *extra: dict(db.execute(select(model.patient_id, func.count()).where(*extra).group_by(model.patient_id)).all())
+    prescriptions = count(PortalPrescription)
+    reports = count(PortalLabReport, PortalLabReport.status == "ready")
+    allergies = count(PortalPatientAllergy, PortalPatientAllergy.deleted_at.is_(None))
+    return [{"id": u.id, "name": u.full_name, "email": u.email, "prescriptions": prescriptions.get(u.id, 0),
+             "reports": reports.get(u.id, 0), "allergies": allergies.get(u.id, 0)} for u in users]
+
+
+async def run_summarizer_evaluation(db, run, provider: str, model: str) -> None:
+    """Summarize each chosen patient with the run's model and score it. One patient failing never fails the run."""
+    state = dict(run.summarizer or {})
+    ids = list(state.get("patientIds") or [])
+    if not ids:
+        return
+    done = {row["patientId"] for row in state.get("patients", []) if not row.get("error")}
+    names = {row["id"]: row["name"] for row in patient_overview(db, ids)}
+    state["patients"] = [row for row in state.get("patients", []) if not row.get("error")]
+    state["total"] = len(ids)
+    for patient_id in ids:
+        if patient_id in done:
+            continue
+        run.current_query = f"Clinical summarizer: patient #{patient_id}"
+        run.current_query_started_at = utcnow()
+        db.commit()
+        row = {"patientId": patient_id, "name": names.get(patient_id, f"#{patient_id}")}
+        try:
+            reply = await request("POST", "/api/v1/evaluation/summarize-patient",
+                                  json={"patient_id": str(patient_id), "provider": provider, "model": model},
+                                  timeout=settings.SUMMARY_TIMEOUT_SECONDS)
+            row.update(summarizer_scores(reply.get("fields"), reply.get("markdown") or "", reply.get("recorded") or {}))
+            row["truncated"] = bool(reply.get("truncated"))
+        except MedicalAssistantError as exc:
+            row["error"] = str(exc)[:300]
+        state["patients"] = [*state["patients"], row]
+        run.summarizer = aggregate_summarizer(state)
+        db.commit()
+    run.summarizer = aggregate_summarizer(state)
+    db.commit()
 
 
 def query_dict(row: BenchmarkQuery) -> dict:
@@ -143,6 +230,7 @@ async def run_evaluation_background(run_id: int, provider: str, model: str):
             run.duration_ms = base_duration_ms + round((time.monotonic() - started) * 1000)
             db.commit()
 
+        await run_summarizer_evaluation(db, run, provider, model)
         run.status = "completed"
         run.current_query = ""
         run.finished_at = utcnow()

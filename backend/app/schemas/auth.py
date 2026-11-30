@@ -68,7 +68,7 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=64)
-    role: Literal["patient", "doctor", "admin"]
+    role: Literal["patient", "doctor", "admin", "receptionist"]
 
     @field_validator("email")
     @classmethod
@@ -78,7 +78,7 @@ class LoginRequest(BaseModel):
 
 class PasswordResetRequest(BaseModel):
     email: EmailStr
-    role: Literal["patient", "doctor", "admin"]
+    role: Literal["patient", "doctor", "admin", "receptionist"]
 
     @field_validator("email")
     @classmethod

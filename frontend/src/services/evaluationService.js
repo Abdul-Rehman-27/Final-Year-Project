@@ -30,6 +30,9 @@ export const evaluationService = {
   async resumeRun(id) {
     return (await api.post(`${base}/runs/${id}/resume`, {}, { timeout: 0 })).data;
   },
+  async listSummarizerPatients() {
+    return (await api.get(`${base}/summarizer-patients`)).data;
+  },
   async listModels() {
     return (await api.get(`${base}/models`)).data;
   },

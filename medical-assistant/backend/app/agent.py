@@ -29,7 +29,7 @@ from app.llm import ModelOutputRejected
 
 logger = logging.getLogger(__name__)
 
-MAX_TOOL_RESULT_CHARS = 6000    # the model sees at most this much of a tool result (cards are built from the full result); typical results are about 1000
+MAX_TOOL_RESULT_CHARS = 12000
 HARD_MAX_STEPS = 8   # same ceiling as the AGENT_MAX_STEPS setting
 
 PROTOCOL_PROMPT = """You are the decision layer of a hospital assistant. Every message you write is ONE JSON object and nothing else. Two shapes are allowed:

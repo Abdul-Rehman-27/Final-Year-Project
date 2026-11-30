@@ -38,6 +38,12 @@ import DoctorPatients from "../pages/doctor/DoctorPatients.jsx";
 import DoctorPatientProfile from "../pages/doctor/DoctorPatientProfile.jsx";
 import DoctorLabTests from "../pages/doctor/DoctorLabTests.jsx";
 import DoctorPrintDev from "../pages/doctor/DoctorPrintDev.jsx";
+import ReceptionShell from "../components/reception/ReceptionShell.jsx";
+import ReceptionDashboard from "../pages/reception/ReceptionDashboard.jsx";
+import ReceptionScan from "../pages/reception/ReceptionScan.jsx";
+import ReceptionStub from "../pages/reception/ReceptionStub.jsx";
+import PhoneScan from "../pages/reception/PhoneScan.jsx";
+import ReceptionTokenPage from "../pages/reception/print/ReceptionTokenPage.jsx";
 
 export default function AppRoutes() {
   return (
@@ -76,6 +82,20 @@ export default function AppRoutes() {
         <Route path="lab-tests" element={<DoctorLabTests />} />
         {import.meta.env.DEV && <Route path="dev/print" element={<DoctorPrintDev />} />}
       </Route>
+
+      {/* Receptionist portal (role "receptionist"; dashboardPath() sends the role to /receptionist) */}
+      <Route path="/receptionist" element={<ProtectedRoute role="receptionist"><ReceptionShell /></ProtectedRoute>}>
+        <Route index element={<ReceptionDashboard />} />
+        <Route path="scan" element={<ReceptionScan />} />
+        <Route path="book" element={<ReceptionStub titleKey="reception.stub.book" />} />
+        <Route path="appointments" element={<ReceptionStub titleKey="reception.stub.appointments" />} />
+        <Route path="queue" element={<ReceptionStub titleKey="reception.stub.queue" />} />
+        <Route path="slots" element={<ReceptionStub titleKey="reception.stub.slots" />} />
+      </Route>
+      <Route path="/receptionist/print/token" element={<ProtectedRoute role="receptionist"><ReceptionTokenPage /></ProtectedRoute>} />
+
+      {/* Phone scanner page: opened on the receptionist's phone over USB; the pairing secret in the #hash is the credential */}
+      <Route path="/phone-scan" element={<PhoneScan />} />
 
       {/* Admin portal: sidebar layout + nested pages */}
       <Route

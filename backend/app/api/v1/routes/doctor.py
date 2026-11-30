@@ -233,7 +233,7 @@ def patient_detail(patient_id:int,db:Session=Depends(get_db),user:User=Depends(g
     if not related(db,user.id,patient_id):fail(404,"NOT_FOUND")
     p=patient(db,patient_id)
     rxs=[rx_brief(db,x)|{"doctor_name":patient(db,x.doctor_id).full_name} for x in db.scalars(select(PortalPrescription).where(PortalPrescription.patient_id==patient_id).order_by(PortalPrescription.id.desc())).all()]
-    ap=[{"id":a.id,"starts_at":iso(a.starts_at),"doctor_name":patient(db,a.doctor_id).full_name,"department":dept_name(db,a.doctor_id),"status":a.status,"visit_status":a.visit_status,"token_no":a.token_no,"booking_no":a.booking_no}
+    ap=[{"id":a.id,"starts_at":iso(a.starts_at),"doctor_id":a.doctor_id,"doctor_name":patient(db,a.doctor_id).full_name,"department":dept_name(db,a.doctor_id),"status":a.status,"visit_status":a.visit_status,"token_no":a.token_no,"booking_no":a.booking_no}
         for a in db.scalars(select(PortalAppointment).where(PortalAppointment.patient_id==patient_id).order_by(PortalAppointment.starts_at.desc()).limit(50)).all()]
     return {"id":p.id,"full_name":p.full_name,"age":age_on(p.date_of_birth),"gender":p.gender,"email":p.email,"prescriptions":rxs,"appointments":ap,"followups":followup_history(db,patient_id)}
 @router.get("/patients/{patient_id}/summary-base")

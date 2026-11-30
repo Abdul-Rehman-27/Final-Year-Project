@@ -19,3 +19,11 @@ api_router.include_router(doctor_followups.router)
 api_router.include_router(patient_followups.router)
 from app.api.v1.routes import doctor_allergies
 api_router.include_router(doctor_allergies.router)
+from app.api.v1.routes import system_health
+api_router.include_router(system_health.router)
+from app.api.v1.routes import reception
+api_router.include_router(reception.router)
+from app.api.v1.routes import phone_scanner
+api_router.include_router(phone_scanner.router)
+from app.api.v1.routes import phone_bridge
+api_router.include_router(phone_bridge.router)

@@ -8,12 +8,14 @@ import Card from "../../components/common/Card.jsx";
 import Input from "../../components/common/Input.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
 import PrescriptionDetail from "../../components/doctor/PrescriptionDetail.jsx";
+import DoctorWritePrescription from "./DoctorWritePrescription.jsx";
 import { errorText, LoadState, Status } from "../../components/doctor/DoctorCommon.jsx";
 import { useDoctorContext } from "../../context/DoctorContext.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { printPrescription } from "../../components/doctor/print/PrintDocuments.jsx";
 import { doctorPortalService } from "../../services/doctorPortalService.js";
 import { formatDate } from "../../utils/datetime.js";
+import { fill } from "../../utils/format.js";
 
 const PAGE_SIZE = 25;
 
@@ -37,6 +39,13 @@ export default function DoctorPrescriptions() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(null);
   const [detailRetry, setDetailRetry] = useState(0);
+  // "Add prescription": pick a patient whose visit is in progress, then write the prescription inline.
+  const [addOpen, setAddOpen] = useState(false);
+  const [visits, setVisits] = useState(null);
+  const [visitsError, setVisitsError] = useState(null);
+  const [patientQuery, setPatientQuery] = useState("");
+  const [chosenVisit, setChosenVisit] = useState(null);
+  const [savedNote, setSavedNote] = useState(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
@@ -123,6 +132,28 @@ export default function DoctorPrescriptions() {
     return () => { active = false; };
   }, [selectedId, detailRetry]);
 
+  useEffect(() => {
+    if (!addOpen) return undefined;
+    let active = true;
+    setVisits(null);
+    setVisitsError(null);
+    doctorPortalService.getQueue()
+      .then((result) => { if (active) setVisits((result.items || []).filter((item) => item.queue_state === "in_progress" || item.visit_status === "in_progress")); })
+      .catch((requestError) => { if (active) setVisitsError(requestError); });
+    return () => { active = false; };
+  }, [addOpen]);
+
+  const closeAdd = () => { setAddOpen(false); setChosenVisit(null); setPatientQuery(""); };
+  const onRxSaved = (result) => {
+    closeAdd();
+    setSavedNote(fill(t("doctor.rx.saved"), { rx: result.rx_no }));
+    setOffset(0);
+    resetListing();
+    setListRetry((value) => value + 1);
+    setSearchParams((current) => { const next = new URLSearchParams(current); next.set("rx", String(result.id)); return next; }, { replace: true });
+  };
+  const shownVisits = (visits || []).filter((v) => (v.patient_name || "").toLowerCase().includes(patientQuery.trim().toLowerCase()));
+
   const selectPrescription = (id) => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
@@ -155,6 +186,49 @@ export default function DoctorPrescriptions() {
   return (
     <>
       <PageHeader showLanguage title={t("doctor.prescriptions.title")} subtitle={t("doctor.prescriptions.subtitle")} />
+
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <Button fullWidth={false} onClick={() => { setSavedNote(null); addOpen ? closeAdd() : setAddOpen(true); }}>+ {t("doctor.prescriptions.add")}</Button>
+        {savedNote && <Alert type="success">{savedNote}</Alert>}
+      </div>
+
+      {addOpen && (
+        <Card className="mb-5 min-w-0 space-y-4 p-5">
+          <div>
+            <h2 className="text-xl font-black">{t("doctor.prescriptions.addTitle")}</h2>
+            {!chosenVisit && <p className="text-sm text-ink-muted">{t("doctor.prescriptions.addHint")}</p>}
+          </div>
+          {chosenVisit ? (
+            <DoctorWritePrescription embedded appointmentId={chosenVisit.id} onSaved={onRxSaved} onCancel={() => setChosenVisit(null)} />
+          ) : visitsError ? (
+            <Alert>{t("doctor.prescriptions.loadFailed")}</Alert>
+          ) : visits === null ? (
+            <p className="animate-pulse text-ink-muted">{t("common.loading")}</p>
+          ) : visits.length === 0 ? (
+            <p className="text-ink-muted">{t("doctor.prescriptions.noActive")}</p>
+          ) : (
+            <>
+              <div className="max-w-[340px]">
+                <Input id="rx-patient-search" aria-label={t("doctor.prescriptions.searchPatient")} placeholder={t("doctor.prescriptions.searchPatient")} value={patientQuery} onChange={(event) => setPatientQuery(event.target.value)} />
+              </div>
+              {shownVisits.length === 0 ? <p className="text-ink-muted">{t("doctor.prescriptions.noMatch")}</p> : (
+                <ul className="divide-y divide-line">
+                  {shownVisits.map((v) => (
+                    <li key={v.id} className="flex min-w-0 items-center gap-3 py-3">
+                      <Avatar name={v.patient_name} />
+                      <span className="min-w-0 flex-1">
+                        <b className="block truncate">{v.patient_name}</b>
+                        <small className="block text-ink-muted">{t("doctor.prescriptions.token")} <bdi dir="ltr">{v.token_no || "—"}</bdi></small>
+                      </span>
+                      <Button size="sm" fullWidth={false} onClick={() => setChosenVisit(v)}>{t("doctor.prescriptions.continue")}</Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </Card>
+      )}
 
       <div className="mb-5 flex flex-wrap items-end gap-3">
         <div className="w-full max-w-[340px]">

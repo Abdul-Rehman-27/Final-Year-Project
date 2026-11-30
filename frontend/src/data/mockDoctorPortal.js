@@ -53,9 +53,9 @@ function patientProfile(id){
  if(!p||!hasDoctorRelationship(p.id))error("NOT_FOUND",404);
  const prescriptions=rx.filter(item=>item.patient_id===p.id).map(item=>({id:item.id,rx_no:item.rx_no,issued_on:item.issued_on,duration_days:item.duration_days,status:effectivePrescriptionStatus(item),doctor_name:item.doctor_name||(item.doctor_id!=null&&String(item.doctor_id)!==String(doctor().id)?"Doctor":doctor().full_name),items:clone(item.items||[]),instructions:item.instructions||""}))
    .sort((a,b)=>String(b.issued_on).localeCompare(String(a.issued_on))||Number(b.id)-Number(a.id));
- const ownAppointments=appts.filter(item=>item.patient_id===p.id).map(item=>({...item,doctor_name:item.doctor_name||doctor().full_name,department:item.department??doctor().department}));
+ const ownAppointments=appts.filter(item=>item.patient_id===p.id).map(item=>({...item,doctor_id:doctor().id,doctor_name:item.doctor_name||doctor().full_name,department:item.department??doctor().department}));
  const appointments=[...ownAppointments,...otherDoctorAppointments.filter(item=>item.patient_id===p.id)]
-   .map(({id,starts_at,doctor_name,department,status,visit_status,token_no,booking_no})=>({id,starts_at,doctor_name,department:department??null,status,visit_status,token_no:token_no??null,booking_no}))
+   .map(({id,starts_at,doctor_id,doctor_name,department,status,visit_status,token_no,booking_no})=>({id,starts_at,doctor_id:doctor_id??null,doctor_name,department:department??null,status,visit_status,token_no:token_no??null,booking_no}))
    .sort((a,b)=>Date.parse(b.starts_at)-Date.parse(a.starts_at)).slice(0,50);
  return {...p,prescriptions,appointments};
 }

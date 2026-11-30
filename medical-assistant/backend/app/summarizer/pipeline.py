@@ -26,12 +26,12 @@ class SummaryTimeout(Exception):
     """The summary hit SUMMARIZER_DEADLINE_SECONDS (or no useful time was left). The API maps this to 504."""
 
 
-async def _call(messages, deadline_at):
+async def _call(messages, deadline_at, llm_options=None):
     """One bounded model call: never longer than CALL_LIMIT_SECONDS and never past the overall deadline. Calls are never made without a timeout."""
     left = deadline_at - time.monotonic()
     if left < MIN_USEFUL_SECONDS: raise SummaryTimeout("not enough time left for another model call")
     try:
-        return await asyncio.wait_for(chat(messages, max_tokens=1500, json_mode=True), timeout=min(CALL_LIMIT_SECONDS, left))
+        return await asyncio.wait_for(chat(messages, max_tokens=1500, json_mode=True, **(llm_options or {})), timeout=min(CALL_LIMIT_SECONDS, left))
     except asyncio.TimeoutError as exc:
         raise SummaryTimeout("model call timed out") from exc
 
@@ -41,17 +41,17 @@ def validate_fields(raw):
     return SummaryFields.model_validate(raw).model_dump()
 
 
-async def summarize_records(records: dict, deadline_seconds: float | None = None):
+async def summarize_records(records: dict, deadline_seconds: float | None = None, llm_options: dict | None = None):
     limit = settings.SUMMARIZER_DEADLINE_SECONDS if deadline_seconds is None else deadline_seconds
     deadline_at = time.monotonic() + limit
     try:
         async with asyncio.timeout(limit):      # the whole chunk-and-merge work, so no model call outlives the portal's wait
-            return await _summarize(records, deadline_at)
+            return await _summarize(records, deadline_at, llm_options)
     except TimeoutError as exc:
         raise SummaryTimeout("summary deadline reached") from exc
 
 
-async def _summarize(records: dict, deadline_at: float):
+async def _summarize(records: dict, deadline_at: float, llm_options: dict | None = None):
     markdown, sources, warnings = records_to_markdown(records)
     if not markdown.strip(): raise ValueError("No readable patient records were found.")
     truncated = len(markdown) > settings.SUMMARIZER_MAX_CONTEXT_CHARS
@@ -65,14 +65,14 @@ async def _summarize(records: dict, deadline_at: float):
         chunks.append(current)
         partials = []
         for chunk in chunks:
-            result = await _call([{"role":"system","content":INSTRUCTION}, {"role":"user","content":chunk}], deadline_at)
+            result = await _call([{"role":"system","content":INSTRUCTION}, {"role":"user","content":chunk}], deadline_at, llm_options)
             partials.append(result["text"])
         source = "\n".join(partials)
     else: source = markdown
-    result = await _call([{"role":"system","content":INSTRUCTION}, {"role":"user","content":source}], deadline_at)
+    result = await _call([{"role":"system","content":INSTRUCTION}, {"role":"user","content":source}], deadline_at, llm_options)
     try: fields = validate_fields(result["text"])
     except Exception:
-        repair = await _call([{"role":"system","content":INSTRUCTION + " Repair invalid JSON."}, {"role":"user","content":result.get("text", "")}], deadline_at)
+        repair = await _call([{"role":"system","content":INSTRUCTION + " Repair invalid JSON."}, {"role":"user","content":result.get("text", "")}], deadline_at, llm_options)
         fields = validate_fields(repair["text"]); result = repair
     return {"fields": fields, "markdown": markdown, "sources": sources, "warnings": warnings, "truncated": truncated, "provider": result.get("provider"), "model": result.get("model"), "usage": result.get("usage", {}), "generated_at": int(time.time())}
 

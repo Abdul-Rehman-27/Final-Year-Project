@@ -446,6 +446,12 @@ export default function ResultsTab({ runs, models, loading, running, startRun, r
           <Meter label={t("admin.evaluation.summarizer.coverage")} value={run?.summarizer?.coverage ?? null} />
           <Meter label={t("admin.evaluation.summarizer.allergy")} value={run?.summarizer?.allergyRecall ?? null} />
         </div>
+        <p className="mt-4 text-sm text-ink-muted">
+          {run?.summarizer?.total
+            ? <>{t("admin.evaluation.summarizer.patients")} <span dir="ltr" className="inline-block font-bold">{(run.summarizer.patients || []).filter((p) => !p.error).length} / {run.summarizer.total}</span>
+                {(run.summarizer.patients || []).some((p) => p.error) && ` · ${t("admin.evaluation.summarizer.failed")} ${(run.summarizer.patients || []).filter((p) => p.error).length}`}</>
+            : t("admin.evaluation.summarizer.none")}
+        </p>
       </Card>
       <ConfirmDialog
         open={deleteDialogOpen}

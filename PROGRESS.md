@@ -166,3 +166,29 @@ Details in `BACKEND_HANDOFF.md` ("SIXTH CHAT"). New: `app/rag/records_store.py`,
 
 ## Agent plan: Phase 6b (remove the old chain) (29 Nov 2026, seventh chat)
 Done. The old rule chain, `recommend.py` and the `portal_flow` parser are gone; `AGENT_ENABLED` defaults to true (false = triage-only). The two real-Groq spike failures were handled (see `BACKEND_HANDOFF.md`, "SEVENTH CHAT"). Assistant suite 253 pass. The real Groq spike re-run, live e2e and the Urdu review are still open.
+
+## Doctor portal: profile buttons + Add prescription (30 Nov 2026)
+- WHY buttons looked like text: Write prescription (appointment page) is disabled unless the visit is `in_progress` (backend `VISIT_NOT_IN_PROGRESS`); the follow-up panel only existed on the appointment page. The patient profile never had either.
+- Patient profile (`DoctorPatientProfile.jsx`): Write prescription button (live link when this doctor has an in-progress visit with the patient, otherwise disabled with a hint) and the `FollowupPanel` (live mode only; visit chooser when several eligible visits).
+- Prescriptions screen (`DoctorPrescriptions.jsx`): "Add prescription" button -> search patients with an in-progress visit -> inline form (`DoctorWritePrescription` now has `embedded/onSaved/onCancel` props).
+- Backend: only added `doctor_id` to each appointment in `GET /doctor/patients/{id}`. No rule changes.
+- i18n en + doctorUr keys added. Frontend: vite build OK, 51 tests pass. Backend pytest NOT run (no test env here).
+
+## Admin Knowledge Base: live System status section (30 Nov 2026)
+- UI: `components/admin/SystemHealthPanel.jsx` at the top of `AdminKnowledgeBase.jsx`. Four cards (FastAPI server, PostgreSQL, Medical Assistant, Vector DB/ChromaDB) + overall banner, polls every 10 s, Refresh button, 20-check strip, 24 h uptime, last outage. If the portal API itself does not answer, the banner says the backend is down. English + Urdu text (`admin.knowledgeBase.systemHealth`).
+- Portal backend: `GET /api/v1/admin/system-health` (admin only, `routes/system_health.py`), `services/system_health.py` (checks: api uptime/version, `SELECT 1` + PostgreSQL version/size/connections, assistant `/api/v1/health`, assistant `/api/v1/health/vector`), table `system_health_checks` (model `models/system_health.py`, migration `v013_system_health`, creates only the new table), background task `monitor_system_health` stores one row per service per minute, keeps 7 days; errors there are logged and never reach other features.
+- Assistant: new read-only `GET /api/v1/health/vector` (`app/vector_health.py`): chromadb installed, index folder, collections and vector counts only. Existing `/health` untouched. An older assistant build without it shows the vector card as "Unknown".
+- Tests: new `backend/tests/test_system_health.py` (6). Full backend suite 252 pass; frontend 51 pass + vite build OK.
+- Not verified here: real Chroma index (chromadb is not installed in my sandbox) and a real PostgreSQL (tests use SQLite; the PostgreSQL-only version/size/connection queries are guarded). Check the page on your machine with Docker running.
+- Existing databases: v013 runs at startup automatically.
+
+## Research evaluation: Clinical summarizer connected (30 Nov 2026)
+- WHY it showed "-": the portal always saved `summarizer = {None, None, None}` and nothing ever filled it; the summarizer was never run by an evaluation.
+- Benchmark tab: new card "Clinical summarizer patients" (`SummarizerPatientsCard.jsx`): tick patients, Select all / Deselect all, search, and a "Number of patients to evaluate" cap (blank = all ticked). The choice lives in `useEvaluation` and is sent with the next run (`patient_ids`, `patient_limit`).
+- Portal backend: `GET /admin/evaluation/summarizer-patients`; `POST /admin/evaluation/runs` accepts optional `patient_ids` / `patient_limit` (old calls still work). After the query loop, `run_summarizer_evaluation` summarizes each patient with the run's provider/model and stores per-patient scores in `run.summarizer` (existing JSON column, no migration). One patient failing is recorded and never fails the run; resume skips patients already scored.
+- Assistant: new `POST /api/v1/evaluation/summarize-patient` (nothing cached or stored); `summarize_records` got an optional `llm_options` (default None = unchanged doctor-facing behaviour).
+- Scores (text matching, `services/evaluation.py: summarizer_scores`): ROUGE-L = F1 of the longest common subsequence between the patient's source-records text and the summary text (low by nature: the source is much longer than the summary); Clinical coverage = share of recorded medicines + lab/radiology test names + allergies named anywhere in the summary; Allergy recall = share of recorded allergies named in the summary's allergies field. Patients with nothing recorded are left out of that average. Run score = average over successfully scored patients.
+- Tests: new `test_summarizer_scores_text_matching` in `backend/tests/test_admin_module.py`. NOT RUN here: no Python deps / node_modules in the sandbox (scoring functions were checked in isolation; JS syntax checked for i18n/hook/service only, JSX not compiled). Please run `pytest backend/tests` and `npm run build` on your machine.
+
+## Reception portal R1 (30 Nov 2026)
+Dashboard + Scan QR check-in built (backend + frontend). See `docs/RECEPTION_PORTAL.md` for the design, API, decisions to confirm and the list of what is still stub. Backend: 18 new tests in `tests/test_reception.py`. Frontend: `npm run build` passes; camera scanning not browser-tested here (needs a real camera + https/localhost).

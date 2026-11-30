@@ -9,6 +9,7 @@ import Card from "../../components/common/Card.jsx";
 import Modal from "../../components/common/Modal.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
 import AllergyEditor from "../../components/doctor/AllergyEditor.jsx";
+import FollowupPanel from "../../components/doctor/FollowupPanel.jsx";
 import PrescriptionDetail from "../../components/doctor/PrescriptionDetail.jsx";
 import { LoadState, Status } from "../../components/doctor/DoctorCommon.jsx";
 import { useDoctorContext } from "../../context/DoctorContext.jsx";
@@ -73,6 +74,22 @@ export default function DoctorPatientProfile() {
   }, [patientId, retry]);
 
   const retryLoad = () => setRetry((value) => value + 1);
+  // Quiet refresh (no loading screen) so the follow-up panel keeps its message.
+  const refreshPatient = () => doctorPortalService.getPatientProfile(patientId).then(setPatient).catch(() => {});
+
+  // Only this doctor's own visits can carry a prescription or a follow-up.
+  const ownVisits = useMemo(() => (patient?.appointments || []).filter((a) => doctor?.id != null && String(a.doctor_id) === String(doctor.id)), [patient, doctor]);
+  const inProgressVisit = ownVisits.find((a) => a.visit_status === "in_progress") || null;
+  const linkableVisits = useMemo(() => {
+    const now = Date.now();
+    const ok = ownVisits.filter((a) => ["confirmed", "completed"].includes(a.status));
+    const past = ok.filter((a) => Date.parse(a.starts_at) <= now).sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at));
+    const future = ok.filter((a) => Date.parse(a.starts_at) > now).sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+    return [...past, ...future];
+  }, [ownVisits]);
+  const [followupVisitId, setFollowupVisitId] = useState("");
+  const followupVisit = linkableVisits.find((a) => String(a.id) === String(followupVisitId)) || linkableVisits[0] || null;
+  const isLive = import.meta.env.VITE_DOCTOR_API_MODE === "live";
   const selectedDetail = useMemo(() => selectedPrescription && patient ? ({
     ...selectedPrescription,
     doctor: { name: selectedPrescription.doctor_name, department: null },
@@ -105,6 +122,11 @@ export default function DoctorPatientProfile() {
           </div>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
             <Link to={summary}><Button variant="secondary" fullWidth={false}>{t("doctor.profile.history")}</Button></Link>
+            {inProgressVisit ? (
+              <Link to={`/doctor/queue/${inProgressVisit.id}/prescription/new`}><Button variant="secondary" fullWidth={false}>{t("doctor.profile.writeRx")}</Button></Link>
+            ) : (
+              <Button variant="secondary" fullWidth={false} disabled title={t("doctor.profile.rxNeedsInProgress")}>{t("doctor.profile.writeRx")}</Button>
+            )}
             <Button fullWidth={false} onClick={() => printPatientProfile(patient, doctor, hospital)}>{t("doctor.profile.print")}</Button>
           </div>
         </Card>
@@ -171,6 +193,22 @@ export default function DoctorPatientProfile() {
             })}</div> : <p className="text-ink-muted">{t("doctor.profile.noAppointments")}</p>}
           </Card>
         </div>
+
+        {isLive && (followupVisit ? (
+          <div className="mt-5">
+            {linkableVisits.length > 1 && (
+              <label className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-muted">
+                <span>{t("doctor.profile.followupVisit")}</span>
+                <select value={followupVisit.id} onChange={(e) => setFollowupVisitId(e.target.value)} className="rounded-xl border border-line bg-white p-2 text-ink">
+                  {linkableVisits.map((a) => <option key={a.id} value={a.id}>{a.booking_no} · {formatShort(a.starts_at, lang, hospital?.timezone)}</option>)}
+                </select>
+              </label>
+            )}
+            <FollowupPanel key={followupVisit.id} appointment={followupVisit} timezone={hospital?.timezone} onChanged={refreshPatient} />
+          </div>
+        ) : (
+          <Card className="mt-5 p-5"><p className="text-ink-muted">{t("doctor.profile.noLinkableVisit")}</p></Card>
+        ))}
 
         {Array.isArray(patient.followups) && (
           <Card className="mt-5 min-w-0 p-5">

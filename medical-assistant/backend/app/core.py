@@ -33,7 +33,6 @@ class Settings(BaseSettings):
     # false = triage-only mode: one model call with the triage prompt, no tools (no doctors, hospital facts, records or booking). The flag is removed in a later cleanup.
     AGENT_ENABLED: bool = True
     CHAT_FALLBACK_TIMEOUT_SECONDS: int = Field(default=60, ge=10, le=300)   # longest a chat turn waits for the local model after Groq failed (a slow CPU model must not hang the chat)
-    CHAT_HISTORY_MESSAGES: int = Field(default=6, ge=2, le=40)      # most earlier chat messages sent to the model with each turn (the newest is always included). Keeps the prompt, and Groq's per-minute token use, from growing with the chat
     AGENT_MAX_STEPS: int = Field(default=4, ge=1, le=8)      # most model calls in one agent run (a bad value must not remove the cap)
     AGENT_PROPOSAL_TTL_SECONDS: int = Field(default=600, ge=30, le=600)   # booking proposal expiry; 600 s confirmed, bounds 30-600 (decided), so a bad value cannot lengthen it. Used from phase 3.
     # Phase 6: meaning-based search over the patient's own records and the doctor directory. Off by default: it needs chromadb, the e5 model and an

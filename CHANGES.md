@@ -75,3 +75,20 @@ Search the code for `CHANGED` / `NEW:` comments to find every edit.
 - GROQ_DEBUG_LOG=true logs the rejected model output on json_validate_failed (debug only).
 - llm.py: tool_use_failed recovery (native tool call -> app protocol); fallback models default changed. 270 passed.
 - Groq: qwen output capped at 800 tokens (free plan allows 1000 output tokens/min). 270 passed.
+
+- 2026-11-30 Reception portal R1: role `receptionist` can log in (`/receptionist`); new `/api/v1/reception/*`; migration v014 (`checked_in_by_id`, `check_in_method`, `portal_checkin_scans`); doctor notification `patient_checked_in`; seed demo receptionist; frontend dependency `jsqr`.
+
+## Reception: scan with a phone over USB
+- Scan QR page has a source switch: Computer camera | Phone (USB cable). The choice is remembered.
+- Phone mode pairs the phone through `adb reverse` (ports 5173 and 8000) and a link `http://localhost:5173/phone-scan#<secret>`; the phone's rear camera reads the QR and relays the text. Check-in still runs in the receptionist's browser under their login.
+- Backend: `services/phone_scanner.py` (in-memory pairing, 12 h max), `routes/phone_scanner.py` (public, secret-based), 3 receptionist endpoints under `/reception/phone-scanner/session`. Tests added to `tests/test_reception.py`.
+- Frontend: `PhoneScannerPanel.jsx`, `pages/reception/PhoneScan.jsx` (route `/phone-scan`), `utils/qrDecode.js`, i18n (en + ur).
+
+### Phone over USB now starts by itself (phone bridge)
+- Docker cannot see a USB phone, so a small helper runs on the PC: `tools/phone_bridge.py` (Python 3, standard library only). `start.sh` / `start-windows.bat` start it in the background after the app is ready.
+- Every 2 s it finds the phone (`adb devices`), runs `adb reverse` for ports 5173 and 8000, and opens the scanner page on the phone with the current pairing link. No command to copy any more.
+- If adb is missing it downloads Google's platform-tools into `tools/platform-tools` (`--no-download` turns this off). Not tested here (no internet in the build environment).
+- The Scan QR screen shows the helper's state (helper off / no phone / allow USB debugging / ready / scanning) and has an "Open on phone" button. The old manual command is kept under "Manual setup".
+- Security: the helper talks to `/api/v1/phone-bridge/*` with `PHONE_BRIDGE_TOKEN` (random, written to `backend/.env` by `start.sh`; without it these routes answer 404).
+- Already running `docker compose up` yourself? Run `tools/start-phone-bridge.sh` (Windows: `tools\start-phone-bridge.bat`). Stop: `tools/stop-phone-bridge.sh`. Log: `tools/phone_bridge.log`.
+- Files: `tools/*`, `backend/app/api/v1/routes/phone_bridge.py`, `services/phone_scanner.py`, `core/config.py`, `PhoneScannerPanel.jsx`, i18n, 4 new backend tests.

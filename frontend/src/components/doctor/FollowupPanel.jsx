@@ -13,7 +13,7 @@ const INPUT = "w-full rounded-xl border border-line bg-white p-2";
 const TONE = { pending: "warning", accepted: "success", declined: "danger" };
 
 /** Follow-up block on the doctor appointment screen: recommend (patient answers), schedule directly (patient agreed), and the status list. */
-export default function FollowupPanel({ appointment, timezone }) {
+export default function FollowupPanel({ appointment, timezone, onChanged }) {
   const { t, lang } = useLanguage();
   const [mode, setMode] = useState(null);                 // null | "recommend" | "direct"
   const [date, setDate] = useState("");
@@ -38,7 +38,7 @@ export default function FollowupPanel({ appointment, timezone }) {
   const reset = () => { setMode(null); setDate(""); setTime(""); setNote(""); setAgreed(false); };
   const run = async (fn, okKey) => {
     setBusy(true);
-    try { await fn(); setMsg({ type: "success", text: t(okKey) }); reset(); load(); } catch (err) { setMsg({ type: "error", text: errorText(t, err) }); } finally { setBusy(false); }
+    try { await fn(); setMsg({ type: "success", text: t(okKey) }); reset(); load(); onChanged?.(); } catch (err) { setMsg({ type: "error", text: errorText(t, err) }); } finally { setBusy(false); }
   };
   const submit = () => (mode === "recommend"
     ? run(() => api.recommendFollowup(appointment.id, { date, time, note: note.trim() }), "doctor.followup.recommended")

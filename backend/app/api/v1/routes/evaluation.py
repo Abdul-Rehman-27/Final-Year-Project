@@ -9,7 +9,7 @@ from app.db.session import get_db
 from app.models.evaluation import BenchmarkQuery, EvaluationRun, utcnow
 from app.models.user import User
 from app.schemas.evaluation import BenchmarkQueryIn, EvaluationRunIn
-from app.services.evaluation import RUN_TASKS, available_models, launch_run, query_dict, run_dict
+from app.services.evaluation import RUN_TASKS, available_models, launch_run, patient_overview, query_dict, run_dict
 from app.services.chatbot_admin import write_audit
 
 router = APIRouter(prefix="/admin/evaluation", tags=["admin evaluation"], dependencies=[Depends(require_roles("admin"))])
@@ -56,6 +56,12 @@ def delete_query(query_id: int, user: User = Depends(require_roles("admin")), db
     db.commit()
 
 
+@router.get("/summarizer-patients")
+def list_summarizer_patients(db: Session = Depends(get_db)):
+    """Patients the admin can tick for the Clinical summarizer evaluation."""
+    return patient_overview(db)
+
+
 @router.get("/models")
 async def list_evaluation_models():
     return await available_models()
@@ -77,12 +83,20 @@ async def create_run(payload: EvaluationRunIn, user: User = Depends(require_role
     models = await available_models()
     if payload.model not in models[payload.provider]:
         raise HTTPException(422, "The selected model is not currently available.")
+    patient_ids = list(dict.fromkeys(payload.patient_ids))
+    if payload.patient_limit:
+        patient_ids = patient_ids[:payload.patient_limit]
+    if patient_ids:
+        known = {row["id"] for row in patient_overview(db, patient_ids)}
+        if len(known) != len(patient_ids):
+            raise HTTPException(422, "One or more selected patients were not found.")
     run = EvaluationRun(provider=payload.provider, model=payload.model, status="queued", total_queries=query_count,
-                        results=[], summarizer={"rougeL": None, "coverage": None, "allergyRecall": None})
+                        results=[], summarizer={"rougeL": None, "coverage": None, "allergyRecall": None,
+                                                "patientIds": patient_ids, "patients": [], "total": len(patient_ids)})
     db.add(run)
     db.commit()
     db.refresh(run)
-    write_audit(db, user.id, "evaluation_started", f"evaluation-run:{run.id}", {}, {"provider": payload.provider, "model": payload.model, "total_queries": query_count})
+    write_audit(db, user.id, "evaluation_started", f"evaluation-run:{run.id}", {}, {"provider": payload.provider, "model": payload.model, "total_queries": query_count, "summarizer_patients": len(patient_ids)})
     db.commit()
     launch_run(run.id, payload.provider, payload.model)
     return run_dict(run)

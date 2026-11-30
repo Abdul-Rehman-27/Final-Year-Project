@@ -35,6 +35,7 @@ export default function AdminEvaluation() {
           addQuery={evaluation.addQuery}
           updateQuery={evaluation.updateQuery}
           removeQuery={evaluation.removeQuery}
+          summarizer={{ patients: evaluation.patients, patientIds: evaluation.patientIds, setPatientIds: evaluation.setPatientIds, patientLimit: evaluation.patientLimit, setPatientLimit: evaluation.setPatientLimit }}
         />
       )}
     </>

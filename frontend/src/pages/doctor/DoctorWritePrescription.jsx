@@ -17,8 +17,10 @@ import { fill } from "../../utils/format.js";
 
 const emptyMedicine = (id) => ({ id, medicine: "", dosage: "", timing: "" });
 
-export default function DoctorWritePrescription() {
-  const { appointmentId } = useParams();
+/** Full page at /doctor/queue/:id/prescription/new, or embedded in the Prescriptions screen (embedded + onSaved + onCancel). */
+export default function DoctorWritePrescription({ appointmentId: appointmentIdProp, embedded = false, onSaved, onCancel } = {}) {
+  const params = useParams();
+  const appointmentId = appointmentIdProp ?? params.appointmentId;
   const navigate = useNavigate();
   const { t, lang } = useLanguage();
   const { profile, hospital } = useDoctorContext();
@@ -36,12 +38,13 @@ export default function DoctorWritePrescription() {
 
   useEffect(() => {
     if (appointment && appointment.visit_status !== "in_progress") {
+      if (embedded) { onCancel?.({ code: "VISIT_NOT_IN_PROGRESS" }); return; }
       navigate(`/doctor/queue/${appointment.id}`, {
         replace: true,
         state: { error: { code: "VISIT_NOT_IN_PROGRESS" } },
       });
     }
-  }, [appointment, navigate]);
+  }, [appointment, navigate, embedded, onCancel]);
 
   if (error?.code === "NOT_FOUND") {
     return (
@@ -121,6 +124,7 @@ export default function DoctorWritePrescription() {
         duration_days: Number(duration),
         instructions: instructions.trim(),
       });
+      if (onSaved) { onSaved(result); return; }
       navigate(`/doctor/queue/${appointment.id}`, {
         state: { success: { key: "doctor.rx.saved", values: { rx: result.rx_no } } },
       });
@@ -170,7 +174,7 @@ export default function DoctorWritePrescription() {
 
   return (
     <>
-      <PageHeader showLanguage title={t("doctor.rx.title")} subtitle={subtitle} />
+      {embedded ? <p className="mb-4 text-ink-muted">{subtitle}</p> : <PageHeader showLanguage title={t("doctor.rx.title")} subtitle={subtitle} />}
       {(serverError || formError) && (
         <div className="mb-4">
           <Alert>{serverError ? errorText(t, serverError) : t(formError)}</Alert>
@@ -229,9 +233,13 @@ export default function DoctorWritePrescription() {
           </label>
 
           <div className="mt-6 flex flex-wrap justify-end gap-3">
-            <Link to={`/doctor/queue/${appointment.id}`}>
-              <Button type="button" variant="secondary" fullWidth={false}>{t("doctor.common.cancel")}</Button>
-            </Link>
+            {onCancel ? (
+              <Button type="button" variant="secondary" fullWidth={false} onClick={() => onCancel()}>{t("doctor.common.cancel")}</Button>
+            ) : (
+              <Link to={`/doctor/queue/${appointment.id}`}>
+                <Button type="button" variant="secondary" fullWidth={false}>{t("doctor.common.cancel")}</Button>
+              </Link>
+            )}
             <Button type="button" variant="secondary" fullWidth={false} onClick={preview}>{t("doctor.rx.preview")}</Button>
             <Button type="submit" fullWidth={false} loading={busy}>{t("doctor.rx.save")}</Button>
           </div>

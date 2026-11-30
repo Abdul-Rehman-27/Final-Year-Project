@@ -11,6 +11,7 @@ import ConfirmDialog from "../../common/ConfirmDialog.jsx";
 import DataTable from "../../common/DataTable.jsx";
 import Select from "../../common/Select.jsx";
 import QueryFormModal from "./QueryFormModal.jsx";
+import SummarizerPatientsCard from "./SummarizerPatientsCard.jsx";
 
 const PAGE_SIZE = 10;
 const code = (q) => `${q.lang.toUpperCase()}-${String(q.id).slice(-4).padStart(3, "0")}`;
@@ -33,7 +34,7 @@ function Progress({ label, value, max }) {
 }
 
 /** The 400-query bilingual benchmark: progress to target, filters, add / edit / delete, CSV export. */
-export default function BenchmarkTab({ queries, loading, addQuery, updateQuery, removeQuery }) {
+export default function BenchmarkTab({ queries, loading, addQuery, updateQuery, removeQuery, summarizer }) {
   const { t } = useLanguage();
   const [search, setSearch] = useState("");
   const [langFilter, setLangFilter] = useState("");
@@ -136,6 +137,17 @@ export default function BenchmarkTab({ queries, loading, addQuery, updateQuery, 
           <Progress label={t("admin.evaluation.languages.ur")} value={urCount} max={TARGET_PER_LANG} />
         </div>
       </Card>
+
+      {summarizer && (
+        <SummarizerPatientsCard
+          patients={summarizer.patients}
+          loading={loading}
+          selectedIds={summarizer.patientIds}
+          setSelectedIds={summarizer.setPatientIds}
+          limit={summarizer.patientLimit}
+          setLimit={summarizer.setPatientLimit}
+        />
+      )}
 
       <Card>
         <div className="flex flex-wrap items-end gap-3 p-6 pb-4">

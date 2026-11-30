@@ -547,3 +547,19 @@ def test_knowledge_base_websocket_auth(world, admin, health, monkeypatch):
         ws.send_json({"type": "authenticate", "token": create_access_token(admin.id, "admin")})
         first = ws.receive_json()
         assert first["type"] == "initial_state" and first["data"]["config"]["primary_provider"] == "groq"
+
+
+# ---------------------------------------------------------------- clinical summarizer scoring
+def test_summarizer_scores_text_matching():
+    from app.services.evaluation import aggregate_summarizer, summarizer_scores
+    fields = {"allergies": "Penicillin (rash)", "medications": "Metformin 500mg", "vitals_and_results": "CBC normal",
+              "chief_complaint": "Not documented in the provided records"}
+    scores = summarizer_scores(fields, "Allergies Penicillin Peanuts Metformin Aspirin CBC",
+                               {"medicines": ["Metformin", "Aspirin"], "tests": ["CBC"], "allergies": ["Penicillin", "Peanuts"]})
+    assert scores["allergyRecall"] == 0.5          # Penicillin found, Peanuts missing
+    assert scores["coverage"] == 0.6               # Metformin, CBC, Penicillin of 5 recorded items
+    assert 0 < scores["rougeL"] <= 1
+    empty = summarizer_scores({}, "", {})
+    assert empty["coverage"] is None and empty["allergyRecall"] is None
+    out = aggregate_summarizer({"patients": [scores, {"error": "failed"}]})
+    assert out["allergyRecall"] == 0.5 and out["coverage"] == 0.6

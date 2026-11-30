@@ -1,6 +1,11 @@
 import api from "./api.js";
 
 export const chatbotAdminService = {
+  // Live health of FastAPI, PostgreSQL, the Medical Assistant and the vector database.
+  async getSystemHealth() {
+    const { data } = await api.get("/admin/system-health");
+    return data;
+  },
   // Load the page snapshot from the existing admin monitor endpoint.
   async getMonitoring() {
     const { data } = await api.get("/admin/chatbot/monitoring");

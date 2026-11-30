@@ -8,6 +8,10 @@ export default function useEvaluation() {
   const [models, setModels] = useState({ groq: [], ollama: [] });
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
+  // Clinical summarizer evaluation: the patients ticked in the Benchmark tab and the cap on how many are evaluated.
+  const [patients, setPatients] = useState([]);
+  const [patientIds, setPatientIds] = useState([]);
+  const [patientLimit, setPatientLimit] = useState("");
 
   const upsertRun = (next) => setRuns((current) => [next, ...current.filter((item) => item.id !== next.id)].sort((a, b) => b.id - a.id));
 
@@ -21,13 +25,15 @@ export default function useEvaluation() {
     let stopped = false;
     const initialize = async () => {
       try {
-        const [initialQueries, initialRuns, initialModels] = await Promise.all([
+        const [initialQueries, initialRuns, initialModels, initialPatients] = await Promise.all([
           evaluationService.listQueries(), evaluationService.listRuns(), evaluationService.listModels(),
+          evaluationService.listSummarizerPatients().catch(() => []),
         ]);
         if (stopped) return;
         setQueries(initialQueries);
         setRuns(initialRuns);
         setModels(initialModels);
+        setPatients(initialPatients);
         setLoading(false);
         let active = initialRuns.find((item) => ["queued", "running"].includes(item.status));
         if (!active) return;
@@ -77,7 +83,10 @@ export default function useEvaluation() {
   const startRun = async (selection, onStarted) => {
     setRunning(true);
     try {
-      return await monitorRun(await evaluationService.runEvaluation(selection), onStarted);
+      const cap = Number(patientLimit) > 0 ? Number(patientLimit) : null;
+      const chosen = cap ? patientIds.slice(0, cap) : patientIds;
+      const body = { ...selection, patient_ids: chosen, ...(cap ? { patient_limit: cap } : {}) };
+      return await monitorRun(await evaluationService.runEvaluation(body), onStarted);
     } finally {
       setRunning(false);
     }
@@ -107,5 +116,5 @@ export default function useEvaluation() {
     }
   };
 
-  return { queries, runs, models, loading, running, addQuery, updateQuery, removeQuery, startRun, resumeRun, cancelRun, deleteRun };
+  return { queries, runs, models, loading, running, patients, patientIds, setPatientIds, patientLimit, setPatientLimit, addQuery, updateQuery, removeQuery, startRun, resumeRun, cancelRun, deleteRun };
 }

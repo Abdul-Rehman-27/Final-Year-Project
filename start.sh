@@ -11,6 +11,9 @@ fi
 # backend/.env holds the secrets (SECRET_KEY, GROQ_API_KEY, SMTP_*). It is optional for a first run.
 [[ -f .env ]] || cp .env.example .env
 
+# Phone scanner over USB: the API and the helper on this PC share a token kept in backend/.env (created here if missing).
+if command -v python3 >/dev/null 2>&1; then python3 tools/phone_bridge.py --ensure-token || true; fi
+
 echo "Building and starting CityHospital (database, API servers, frontends)..."
 docker compose up -d --build
 
@@ -30,6 +33,7 @@ if [[ "$ready" != 1 ]]; then
 fi
 
 echo "CityHospital is ready at http://localhost:5173"
+bash tools/start-phone-bridge.sh || true
 if command -v open >/dev/null 2>&1; then
   open http://localhost:5173
 elif command -v xdg-open >/dev/null 2>&1; then
