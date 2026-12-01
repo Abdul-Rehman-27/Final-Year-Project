@@ -71,3 +71,18 @@ async def summarize_patient(patient_id: str, doctor_id: str, appointment_id: str
         raise
     except Exception as exc:
         raise MedicalAssistantError("summary unavailable") from exc
+
+
+async def analyse_history(patient_id: str, complaint: str, mode: str = "rag_kg", provider: str | None = None, model: str | None = None) -> dict:
+    """Doctor decision support: past events that could be connected to a new complaint (assistant /history/relevant-events)."""
+    body = {"patient_id": str(patient_id), "complaint": complaint, "mode": mode, **({"provider": provider, "model": model} if provider and model else {})}
+    result = await request("POST", "/api/v1/history/relevant-events", json=body, timeout=settings.SUMMARY_TIMEOUT_SECONDS)
+    if not isinstance(result.get("links"), list): raise MedicalAssistantError("invalid history reply")
+    return result
+
+
+async def summarize_history_text(patient_id: str, fmt: str, diagnoses: list[dict]) -> dict:
+    """Whole-history summary in a chosen format (assistant /history/summary)."""
+    result = await request("POST", "/api/v1/history/summary", json={"patient_id": str(patient_id), "format": fmt, "diagnoses": diagnoses}, timeout=settings.SUMMARY_TIMEOUT_SECONDS)
+    if not isinstance(result.get("text"), str): raise MedicalAssistantError("invalid history summary reply")
+    return result

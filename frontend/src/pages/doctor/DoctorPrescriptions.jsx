@@ -9,6 +9,7 @@ import Input from "../../components/common/Input.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
 import PrescriptionDetail from "../../components/doctor/PrescriptionDetail.jsx";
 import DoctorWritePrescription from "./DoctorWritePrescription.jsx";
+import DoctorEditPrescription from "./DoctorEditPrescription.jsx";
 import { errorText, LoadState, Status } from "../../components/doctor/DoctorCommon.jsx";
 import { useDoctorContext } from "../../context/DoctorContext.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
@@ -46,6 +47,7 @@ export default function DoctorPrescriptions() {
   const [patientQuery, setPatientQuery] = useState("");
   const [chosenVisit, setChosenVisit] = useState(null);
   const [savedNote, setSavedNote] = useState(null);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
@@ -122,6 +124,7 @@ export default function DoctorPrescriptions() {
     }
 
     let active = true;
+    setEditing(false);
     setDetail(null);
     setDetailError(null);
     setDetailLoading(true);
@@ -151,6 +154,12 @@ export default function DoctorPrescriptions() {
     resetListing();
     setListRetry((value) => value + 1);
     setSearchParams((current) => { const next = new URLSearchParams(current); next.set("rx", String(result.id)); return next; }, { replace: true });
+  };
+  const onRxUpdated = (result) => {
+    setEditing(false);
+    setDetail(result);
+    setSavedNote(fill(t("doctor.rx.updated"), { rx: result.rx_no }));
+    setRows((current) => current.map((row) => row.id === result.id ? { ...row, duration_days: result.duration_days, status: result.status, items: result.items, instructions: result.instructions, updated_at: result.updated_at } : row));
   };
   const shownVisits = (visits || []).filter((v) => (v.patient_name || "").toLowerCase().includes(patientQuery.trim().toLowerCase()));
 
@@ -271,7 +280,7 @@ export default function DoctorPrescriptions() {
                   <Avatar name={row.patient_name} />
                   <span className="min-w-0 flex-1">
                     <b className="block" dir="ltr">{row.rx_no}</b>
-                    <small className="block text-ink-muted">{row.patient_name} · {formatDate(row.issued_on, lang, hospital?.timezone)}</small>
+                    <small className="block text-ink-muted">{row.patient_name} · {formatDate(row.issued_on, lang, hospital?.timezone)}{row.updated_at ? ` · ${fill(t("doctor.prescriptions.edited"), { when: formatDate(row.updated_at, lang, hospital?.timezone) })}` : ""}</small>
                   </span>
                   <Status value={row.status} />
                 </button>
@@ -300,7 +309,11 @@ export default function DoctorPrescriptions() {
                 <Button fullWidth={false} onClick={() => setDetailRetry((value) => value + 1)}>{t("doctor.tryAgain")}</Button>
               </Card>
             ) : detail ? (
-              <PrescriptionDetail detail={detail} onPrint={print} />
+              editing ? (
+                <DoctorEditPrescription detail={detail} onSaved={onRxUpdated} onCancel={() => setEditing(false)} />
+              ) : (
+                <PrescriptionDetail detail={detail} onPrint={print} onEdit={() => { setSavedNote(null); setEditing(true); }} />
+              )
             ) : null
           )}
         </div>

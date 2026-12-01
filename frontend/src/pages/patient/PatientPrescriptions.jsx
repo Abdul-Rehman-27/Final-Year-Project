@@ -13,6 +13,7 @@ import LoadState from "../../components/patient/LoadState.jsx";
 import { useAsync } from "../../hooks/useAsync.js";
 import { patientPortalService } from "../../services/patientPortalService.js";
 import { prescriptionView } from "../../utils/patientAdapters.js";
+import { formatDateTime } from "../../utils/datetime.js";
 
 const badgeTones = { Active: "success", Completed: "neutral", Cancelled: "danger" };
 const statusKeys = { Active: "active", Completed: "completed", Cancelled: "cancelled" };
@@ -25,7 +26,7 @@ export default function PatientPrescriptions() {
 }
 
 function PrescriptionsBody({ all }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [activeTab, setActiveTab] = useState("current");
   const [selectedId, setSelectedId] = useState(null);
   const list = activeTab === "current" ? all.filter((rx) => rx.status === "Active") : all.filter((rx) => rx.status !== "Active");
@@ -43,6 +44,7 @@ function PrescriptionsBody({ all }) {
       <PortalCard>
         <div className="flex flex-wrap items-center justify-between gap-3"><div><MicroLabel>{t("patient.prescriptions.prescription")}</MicroLabel><p className="mt-1 text-[24px] font-bold tracking-[-0.5px] text-ink">{selected.id}</p></div><div className="flex items-center gap-3"><PortalBadge tone={badgeTones[selected.status]}>{t(`patient.prescriptions.statuses.${statusKeys[selected.status]}`)}</PortalBadge><PortalButton as={Link} to={`/patient/print/prescription?id=${selected.apiId}&autoprint=1`} target="_blank" rel="noopener noreferrer" variant="secondary">{t("patient.prescriptions.print")}</PortalButton><PortalButton as={Link} to={`/patient/print/prescription?id=${selected.apiId}`} target="_blank" rel="noopener noreferrer">{t("patient.prescriptions.downloadPdf")}</PortalButton></div></div>
         <div className="my-[22px] grid grid-cols-2 gap-[18px] rounded-[14px] bg-surface p-4 lg:grid-cols-4">{details.map(([label, value]) => <div key={label}><p className="text-[13px] text-ink-soft">{t(`patient.prescriptions.labels.${label}`)}</p><p className="font-bold text-ink">{value}</p></div>)}</div>
+        {selected.updatedAt && <p className="mb-3 rounded-[10px] bg-surface px-3 py-2 text-[13px] font-bold text-ink">{t("patient.prescriptions.updatedOn").replace("{when}", formatDateTime(selected.updatedAt, lang))}</p>}
         <PortalTable columns={columns} rows={selected.medicines} />
         <p className="mt-4 text-[13px] text-ink-soft">{selected.note}</p>
       </PortalCard>

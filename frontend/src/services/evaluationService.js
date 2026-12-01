@@ -30,6 +30,21 @@ export const evaluationService = {
   async resumeRun(id) {
     return (await api.post(`${base}/runs/${id}/resume`, {}, { timeout: 0 })).data;
   },
+  async listHistoryCases() {
+    return (await api.get(`${base}/history-cases`)).data;
+  },
+  async historyTimeline(patientId) {
+    return (await api.get(`${base}/history-cases/timeline/${patientId}`, { timeout: 60000 })).data;
+  },
+  async addHistoryCase(body) {
+    return (await api.post(`${base}/history-cases`, body)).data;
+  },
+  async deleteHistoryCase(id) {
+    await api.delete(`${base}/history-cases/${id}`);
+  },
+  async runHistoryComparison(body) {
+    return (await api.post(`${base}/history-run`, body, { timeout: 0 })).data;
+  },
   async listSummarizerPatients() {
     return (await api.get(`${base}/summarizer-patients`)).data;
   },

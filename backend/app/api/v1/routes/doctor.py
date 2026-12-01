@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user, require_roles
 from app.db.session import get_db
 from app.models.admin import AdminDepartment, AdminStaffProfile
-from app.models.portal import (PortalAppointment, PortalDoctorSchedule, PortalHospitalSettings, PortalPrescription, PortalPrescriptionItem, PortalLabTest, PortalLabReport, PortalLabReportFile, PortalClinicalSummary)
+from app.models.portal import (PortalAppointment, PortalDoctorSchedule, PortalHospitalSettings, PortalPrescription, PortalPrescriptionItem, PortalPrescriptionRevision, PortalLabTest, PortalLabReport, PortalLabReportFile, PortalClinicalSummary)
 from app.models.user import User
 from app.services import availability as av
 from app.services.portal_core import as_utc, utcnow, local_day, iso, age_on, build_queue, assign_token
@@ -46,7 +46,7 @@ def effective_rx(rx):
     return "completed" if rx.status == "active" and local_day(utcnow()) > rx.issued_on + timedelta(days=rx.duration_days) else rx.status
 def rx_brief(db, rx):
     p=patient(db,rx.patient_id); items=db.scalars(select(PortalPrescriptionItem).where(PortalPrescriptionItem.prescription_id==rx.id).order_by(PortalPrescriptionItem.position)).all()
-    return {"id":rx.id,"rx_no":rx.rx_no,"patient_id":rx.patient_id,"patient_name":p.full_name,"issued_on":rx.issued_on.isoformat(),"duration_days":rx.duration_days,"status":effective_rx(rx),"items":[{"medicine":x.medicine,"dosage":x.dosage,"timing":x.timing} for x in items],"instructions":rx.instructions}
+    return {"id":rx.id,"rx_no":rx.rx_no,"patient_id":rx.patient_id,"patient_name":p.full_name,"issued_on":rx.issued_on.isoformat(),"duration_days":rx.duration_days,"status":effective_rx(rx),"items":[{"medicine":x.medicine,"dosage":x.dosage,"timing":x.timing} for x in items],"instructions":rx.instructions,"updated_at":iso(rx.updated_at) if rx.updated_at else None}
 def appointment_ar(db,a,entry=None):
     p=patient(db,a.patient_id); state=entry["state"] if entry else "none"
     return {"id":a.id,"starts_at":iso(a.starts_at),"patient_id":a.patient_id,"patient_name":p.full_name,"patient_age":age_on(p.date_of_birth),"reason":a.reason,"status":a.status,"visit_status":a.visit_status,"queue_state":state,"token_no":a.token_no,"is_followup":bool(a.is_followup),"followup_of_appointment_id":a.followup_of_appointment_id}
@@ -182,13 +182,13 @@ async def visit_status(appointment_id:int,request:Request,db:Session=Depends(get
 
 def rx_detail(db,rx):
     data=rx_brief(db,rx); p=patient(db,rx.patient_id); a=db.get(PortalAppointment,rx.appointment_id) if rx.appointment_id else None; staff=db.get(AdminStaffProfile,rx.doctor_id); dep=db.get(AdminDepartment,staff.department_id).name if staff and staff.department_id and db.get(AdminDepartment,staff.department_id) else None
+    revs=db.scalars(select(PortalPrescriptionRevision).where(PortalPrescriptionRevision.prescription_id==rx.id).order_by(PortalPrescriptionRevision.id.desc())).all()
+    data["history"]=[{"id":r.id,"edited_at":iso(r.edited_at),"edited_by":patient(db,r.edited_by_id).full_name,"previous":r.previous} for r in revs]
     data.update({"appointment_id":rx.appointment_id,"doctor":{"name":patient(db,rx.doctor_id).full_name,"department":dep},"patient":{"name":p.full_name,"age":age_on(p.date_of_birth),"gender":p.gender},"appointment":({"id":a.id,"booking_no":a.booking_no,"starts_at":iso(a.starts_at),"token_no":a.token_no,"room_label":a.room_label} if a else None)})
     return data
-@router.post("/appointments/{appointment_id}/prescriptions",status_code=201)
-async def create_rx(appointment_id:int,request:Request,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
-    a=get_appt(db,user.id,appointment_id)
-    if a.visit_status!="in_progress":fail(409,"VISIT_NOT_IN_PROGRESS")
-    try:b=await request.json();items=b["items"]; duration=b["duration_days"]; instructions=b.get("instructions","")
+def parse_rx_body(b):
+    """Validate a prescription payload (shared by create and edit). Returns (clean_items, duration, instructions)."""
+    try:items=b["items"]; duration=b["duration_days"]; instructions=b.get("instructions","")
     except Exception:fail(422,"VALIDATION_ERROR")
     if not isinstance(items,list) or not 1<=len(items)<=10 or type(duration) is not int or not 1<=duration<=365 or not isinstance(instructions,str) or len(instructions)>1000:fail(422,"VALIDATION_ERROR")
     clean=[]
@@ -200,9 +200,39 @@ async def create_rx(appointment_id:int,request:Request,db:Session=Depends(get_db
             if not isinstance(v,str) or not v.strip() or len(v.strip())>maxlen:fail(422,"VALIDATION_ERROR")
             vals.append(v.strip())
         clean.append(vals)
+    return clean,duration,instructions
+@router.post("/appointments/{appointment_id}/prescriptions",status_code=201)
+async def create_rx(appointment_id:int,request:Request,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    a=get_appt(db,user.id,appointment_id)
+    if a.visit_status!="in_progress":fail(409,"VISIT_NOT_IN_PROGRESS")
+    try:b=await request.json()
+    except Exception:fail(422,"VALIDATION_ERROR")
+    clean,duration,instructions=parse_rx_body(b)
     rx=PortalPrescription(appointment_id=a.id,patient_id=a.patient_id,doctor_id=user.id,issued_on=local_day(utcnow()),duration_days=duration,status="active",instructions=instructions);db.add(rx);db.flush();rx.rx_no=f"Rx-{1000+rx.id}"
     for i,(m,d,t) in enumerate(clean):db.add(PortalPrescriptionItem(prescription_id=rx.id,position=i,medicine=m,dosage=d,timing=t))
     db.commit();return rx_detail(db,rx)
+@router.put("/prescriptions/{rx_id}")
+async def update_rx(rx_id:int,request:Request,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    """Edit a prescription the doctor issued: replaces medicines, duration and instructions. Rx number, patient, appointment and issue date never change."""
+    rx=db.scalar(select(PortalPrescription).where(PortalPrescription.id==rx_id,PortalPrescription.doctor_id==user.id).with_for_update())
+    if not rx:fail(404,"NOT_FOUND")
+    if rx.status!="active":fail(409,"RX_NOT_EDITABLE")
+    try:b=await request.json()
+    except Exception:fail(422,"VALIDATION_ERROR")
+    clean,duration,instructions=parse_rx_body(b)
+    old_items=db.scalars(select(PortalPrescriptionItem).where(PortalPrescriptionItem.prescription_id==rx.id).order_by(PortalPrescriptionItem.position)).all()
+    prev={"items":[{"medicine":x.medicine,"dosage":x.dosage,"timing":x.timing} for x in old_items],"duration_days":rx.duration_days,"instructions":rx.instructions}
+    new_items=[{"medicine":m,"dosage":d,"timing":t} for m,d,t in clean]
+    if prev["items"]==new_items and prev["duration_days"]==duration and prev["instructions"]==instructions.strip():return rx_detail(db,rx)   # nothing changed: no revision, no notification
+    now=utcnow()
+    db.add(PortalPrescriptionRevision(prescription_id=rx.id,edited_by_id=user.id,edited_at=now,previous=prev))
+    rx.duration_days=duration;rx.instructions=instructions;rx.updated_at=now;rx.updated_by_id=user.id
+    from app.services.appointment_changes import notify,when_text
+    notify(db,rx.patient_id,"prescription_updated",f"Dr. {user.full_name.removeprefix('Dr. ')} updated your prescription {rx.rx_no} on {when_text(now)}. Please review the latest medicines.",{"prescription_id":rx.id,"rx_no":rx.rx_no})
+    for x in old_items:db.delete(x)
+    db.flush()
+    for i,(m,d,t) in enumerate(clean):db.add(PortalPrescriptionItem(prescription_id=rx.id,position=i,medicine=m,dosage=d,timing=t))
+    db.commit();db.refresh(rx);return rx_detail(db,rx)
 @router.get("/prescriptions")
 def list_rx(q:str="",from_:str|None=Query(None,alias="from"),to:str|None=None,limit:int=25,offset:int=0,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
     rows=db.scalars(select(PortalPrescription).where(PortalPrescription.doctor_id==user.id).order_by(PortalPrescription.issued_on.desc(),PortalPrescription.id.desc())).all()
@@ -291,3 +321,20 @@ async def summary(patient_id:int,appointment_id:int|None=None,db:Session=Depends
     digest=str(remote["id"]);old=db.scalar(select(PortalClinicalSummary).where(PortalClinicalSummary.doctor_id==user.id,PortalClinicalSummary.patient_id==patient_id,PortalClinicalSummary.appointment_id==appointment_id,PortalClinicalSummary.source_hash==digest))
     if old:return {"id":old.id,"created_at":iso(old.created_at),"cached":True,"fields":old.fields}
     fields={k:(remote["fields"].get(k) or "Not documented in the provided records") for k in SUMMARY_KEYS}; row=PortalClinicalSummary(doctor_id=user.id,patient_id=patient_id,appointment_id=appointment_id,source_hash=digest,fields=fields);db.add(row);db.commit();return {"id":row.id,"created_at":iso(row.created_at),"cached":False,"fields":fields}
+
+
+from pydantic import BaseModel, Field
+
+
+class HistoryLinksIn(BaseModel):
+    complaint: str = Field(min_length=2, max_length=1000)
+
+
+@router.post("/patients/{patient_id}/history-links")
+async def history_links(patient_id: int, payload: HistoryLinksIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Which past events could be connected to the new complaint. Decision support only; same access rule as the summary."""
+    from app.services.medical_assistant_client import analyse_history
+    if not related(db, user.id, patient_id): fail(404, "NOT_FOUND")
+    try: return await analyse_history(str(patient_id), payload.complaint.strip())
+    except SummaryTimeoutError: fail(504, "HISTORY_TIMEOUT")
+    except MedicalAssistantError: fail(503, "HISTORY_UNAVAILABLE")

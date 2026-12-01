@@ -57,9 +57,6 @@ class PortalAppointment(Base):
     created_by_doctor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     patient_agreed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     agreed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Reception check-in (phase R1): who checked the patient in and how. NULL = checked in by the doctor / not checked in.
-    checked_in_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    check_in_method: Mapped[str | None] = mapped_column(String(10), nullable=True)   # qr | manual | desk
     __table_args__ = (
         UniqueConstraint("doctor_id", "token_date", "token_no", name="uq_portal_doctor_token"),
         Index("ix_portal_appointment_doctor_starts", "doctor_id", "starts_at"),
@@ -162,6 +159,18 @@ class PortalPrescription(Base):
     status: Mapped[str] = mapped_column(String(20), default="active")
     instructions: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # last edit by the doctor
+    updated_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class PortalPrescriptionRevision(Base):
+    """One row per edit: the prescription as it was BEFORE the edit (items, duration, instructions) + who/when."""
+    __tablename__ = "portal_prescription_revisions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    prescription_id: Mapped[int] = mapped_column(ForeignKey("portal_prescriptions.id", ondelete="CASCADE"), index=True)
+    edited_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    edited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    previous: Mapped[dict] = mapped_column(JSON)
 
 
 class PortalPrescriptionItem(Base):
@@ -268,14 +277,17 @@ class PortalPatientAllergyHistory(Base):
     after: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
-class PortalCheckinScan(Base):
-    """Every scan / manual entry on the reception check-in screen (also failed ones), newest first on screen.
-    result: checked_in | already_checked_in | not_recognised | not_today | cancelled | not_checkable | ambiguous."""
-    __tablename__ = "portal_checkin_scans"
+class PortalPatientDiagnosis(Base):
+    """A current or past diagnosis typed by a doctor for a patient. Never physically removed: delete sets deleted_at."""
+    __tablename__ = "portal_patient_diagnoses"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    receptionist_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    raw_input: Mapped[str] = mapped_column(String(200), default="")
-    method: Mapped[str] = mapped_column(String(10), default="qr")      # qr | manual
-    result: Mapped[str] = mapped_column(String(20))
-    appointment_id: Mapped[int | None] = mapped_column(ForeignKey("portal_appointments.id"), nullable=True, index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(20), default="active")        # active, resolved
+    noted_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str] = mapped_column(String(500), default="")
+    created_by_doctor_id: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    updated_by_doctor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)

@@ -40,3 +40,14 @@ class EvaluationRun(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     results: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     summarizer: Mapped[dict] = mapped_column(JSON, nullable=False, default=lambda: {"rougeL": None, "coverage": None, "allergyRecall": None})
+
+
+class HistoryBenchmarkCase(Base):
+    """One doctor-annotated case for the relevant-history evaluation: a patient, a new complaint and the timeline events that are truly relevant."""
+    __tablename__ = "evaluation_history_cases"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    complaint: Mapped[str] = mapped_column(Text, nullable=False)
+    relevant_event_ids: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

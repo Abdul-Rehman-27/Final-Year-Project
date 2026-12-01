@@ -735,6 +735,67 @@ async def summarize_by_patient(payload: PatientSummaryRequest):
     return await _summary_response(payload.patient_id, records, payload.force)
 
 
+class HistoryRequest(BaseModel):
+    patient_id: str = Field(min_length=1, max_length=128)
+    complaint: str = Field(min_length=2, max_length=1000)
+    mode: str = Field(default="rag_kg", pattern="^(llm|rag|rag_kg)$")
+    top_k: int = Field(default=8, ge=1, le=30)
+    provider: str | None = Field(default=None, pattern="^(groq|ollama)$")
+    model: str | None = Field(default=None, max_length=160)
+
+
+@router.post("/history/relevant-events", dependencies=[Depends(require_scope("summarizer:write"))])
+async def history_relevant_events(payload: HistoryRequest):
+    """Doctor decision support: which past events could be connected to the new complaint. Nothing is cached or stored."""
+    from app.history.pipeline import find_relevant_events
+    if settings.RECORD_SOURCE != "cityhospital":
+        raise HTTPException(409, "Patient records are not connected to this assistant (RECORD_SOURCE is not cityhospital).")
+    records = CityHospitalSource().records(payload.patient_id)
+    options = None
+    if payload.provider and payload.model:
+        options = {"provider": payload.provider, "auto_fallback": False,
+                   "groq_model": payload.model if payload.provider == "groq" else None,
+                   "ollama_model": payload.model if payload.provider == "ollama" else None}
+    try:
+        return await find_relevant_events(records, payload.complaint, payload.mode, payload.top_k, options)
+    except Exception as exc:
+        logger.info("history analysis failed patient_id=%s", payload.patient_id)
+        raise HTTPException(503, "Could not analyse this patient's history right now.") from exc
+
+
+class HistorySummaryRequest(BaseModel):
+    patient_id: str = Field(min_length=1, max_length=128)
+    format: str = Field(pattern="^(problem_based|timeline|narrative|sections)$")
+    diagnoses: list[dict] = Field(default_factory=list, max_length=100)
+
+
+@router.post("/history/summary", dependencies=[Depends(require_scope("summarizer:write"))])
+async def history_summary(payload: HistorySummaryRequest):
+    """Whole-history summary in a chosen format, using the records plus the diagnoses the doctor recorded. Nothing is cached or stored."""
+    from app.history.overview import summarize_history
+    if settings.RECORD_SOURCE != "cityhospital":
+        raise HTTPException(409, "Patient records are not connected to this assistant (RECORD_SOURCE is not cityhospital).")
+    clean = [{k: str(d.get(k) or "")[:300] for k in ("name", "status", "noted_on", "note")} for d in payload.diagnoses if str(d.get("name") or "").strip()]
+    try:
+        return await summarize_history(CityHospitalSource().records(payload.patient_id), clean, payload.format)
+    except Exception as exc:
+        logger.info("history summary failed patient_id=%s", payload.patient_id)
+        raise HTTPException(503, "Could not prepare the history summary right now.") from exc
+
+
+class HistoryTimelineRequest(BaseModel):
+    patient_id: str = Field(min_length=1, max_length=128)
+
+
+@router.post("/history/timeline", dependencies=[Depends(require_scope("summarizer:write"))])
+async def history_timeline(payload: HistoryTimelineRequest):
+    """The dated event list (with ids) a patient's history analysis works on; used by admins to mark which events are relevant."""
+    from app.history.timeline import build_timeline
+    if settings.RECORD_SOURCE != "cityhospital":
+        raise HTTPException(409, "Patient records are not connected to this assistant (RECORD_SOURCE is not cityhospital).")
+    return {"events": [{**e, "text": e["text"][:300]} for e in build_timeline(CityHospitalSource().records(payload.patient_id))]}
+
+
 class SummarizerEvaluationRequest(BaseModel):
     patient_id: str = Field(min_length=1, max_length=128)
     provider: str = Field(pattern="^(groq|ollama)$")

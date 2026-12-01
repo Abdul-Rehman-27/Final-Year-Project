@@ -88,7 +88,7 @@ def rx_dict(db: Session, rx: PortalPrescription):
     items = db.scalars(select(PortalPrescriptionItem).where(PortalPrescriptionItem.prescription_id == rx.id).order_by(PortalPrescriptionItem.position)).all()
     status = "completed" if rx.status == "active" and local_day(utcnow()) > rx.issued_on + timedelta(days=rx.duration_days) else rx.status
     return {"id": rx.id, "rx_no": rx.rx_no, "status": status, "issued_on": rx.issued_on.isoformat(), "duration_days": rx.duration_days,
-            "doctor_name": doc.full_name, "department": dep.name if dep else None, "patient": person(pat), "instructions": rx.instructions,
+            "doctor_name": doc.full_name, "department": dep.name if dep else None, "patient": person(pat), "instructions": rx.instructions, "updated_at": iso(rx.updated_at) if rx.updated_at else None,
             "items": [{"medicine": i.medicine, "dosage": i.dosage, "timing": i.timing} for i in items]}
 
 

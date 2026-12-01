@@ -9,6 +9,9 @@ from app.db.session import get_db
 from app.models.evaluation import BenchmarkQuery, EvaluationRun, utcnow
 from app.models.user import User
 from app.schemas.evaluation import BenchmarkQueryIn, EvaluationRunIn
+from app.models.evaluation import HistoryBenchmarkCase
+from app.services.evaluation import run_history_comparison
+from app.services.medical_assistant_client import MedicalAssistantError as _AssistantError, request as _assistant_request
 from app.services.evaluation import RUN_TASKS, available_models, launch_run, patient_overview, query_dict, run_dict
 from app.services.chatbot_admin import write_audit
 
@@ -173,3 +176,55 @@ async def resume_run(run_id: int, user: User = Depends(require_roles("admin")), 
     db.commit()
     launch_run(run.id, run.provider, run.model)
     return run_dict(run)
+
+
+# ---- Relevant-history benchmark: doctor-annotated cases and the three-way comparison ----
+from pydantic import BaseModel, Field
+
+
+class HistoryCaseIn(BaseModel):
+    patient_id: int
+    complaint: str = Field(min_length=2, max_length=1000)
+    relevant_event_ids: list[str] = Field(default_factory=list, max_length=100)
+
+
+class HistoryRunIn(BaseModel):
+    provider: str = Field(pattern="^(groq|ollama)$")
+    model: str = Field(min_length=1, max_length=160)
+
+
+def _case(row): return {"id": row.id, "patientId": row.patient_id, "complaint": row.complaint, "relevantEventIds": row.relevant_event_ids or []}
+
+
+@router.get("/history-cases")
+def list_history_cases(db: Session = Depends(get_db)):
+    return [_case(r) for r in db.scalars(select(HistoryBenchmarkCase).order_by(HistoryBenchmarkCase.id)).all()]
+
+
+@router.get("/history-cases/timeline/{patient_id}")
+async def history_case_timeline(patient_id: int, db: Session = Depends(get_db)):
+    if not patient_overview(db, [patient_id]): raise HTTPException(404, "Patient not found.")
+    try: return await _assistant_request("POST", "/api/v1/history/timeline", json={"patient_id": str(patient_id)})
+    except _AssistantError as exc: raise HTTPException(503, "Medical Assistant is unavailable.") from exc
+
+
+@router.post("/history-cases", status_code=201)
+def add_history_case(payload: HistoryCaseIn, db: Session = Depends(get_db)):
+    if not patient_overview(db, [payload.patient_id]): raise HTTPException(422, "Patient not found.")
+    row = HistoryBenchmarkCase(patient_id=payload.patient_id, complaint=payload.complaint.strip(), relevant_event_ids=list(dict.fromkeys(payload.relevant_event_ids)))
+    db.add(row); db.commit(); db.refresh(row)
+    return _case(row)
+
+
+@router.delete("/history-cases/{case_id}", status_code=204)
+def delete_history_case(case_id: int, db: Session = Depends(get_db)):
+    row = db.get(HistoryBenchmarkCase, case_id)
+    if not row: raise HTTPException(404, "Case not found.")
+    db.delete(row); db.commit()
+
+
+@router.post("/history-run")
+async def run_history(payload: HistoryRunIn, db: Session = Depends(get_db)):
+    cases = db.scalars(select(HistoryBenchmarkCase).order_by(HistoryBenchmarkCase.id)).all()
+    if not cases: raise HTTPException(409, "Add at least one annotated case first.")
+    return await run_history_comparison(cases, payload.provider, payload.model)

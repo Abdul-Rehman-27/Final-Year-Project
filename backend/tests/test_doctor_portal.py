@@ -122,6 +122,33 @@ def test_prescription_rules(world):
     assert c.get("/api/v1/doctor/prescriptions/999", headers=h).json()["detail"] == "NOT_FOUND"
 
 
+def test_prescription_edit(world):
+    doc, pat, h = setup_basic(world); c = world.client
+    a = world.appt(pat, doc, minutes=-1, checked=-1)
+    body = {"items": [{"medicine": "Paracetamol 500 mg", "dosage": "1 tablet", "timing": "Every 8 hours"}], "duration_days": 5, "instructions": "After food"}
+    c.patch(f"/api/v1/doctor/appointments/{a.id}/visit-status", headers=h, json={"visit_status": "in_progress"})
+    rx = c.post(f"/api/v1/doctor/appointments/{a.id}/prescriptions", headers=h, json=body).json()
+    url = f"/api/v1/doctor/prescriptions/{rx['id']}"
+    new = {"items": [{"medicine": "Ibuprofen 400 mg", "dosage": "1 tablet", "timing": "Twice a day"}, {"medicine": "Omeprazole 20 mg", "dosage": "1 capsule", "timing": "Morning"}], "duration_days": 7, "instructions": "Updated"}
+    r = c.put(url, headers=h, json=new)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["rx_no"] == rx["rx_no"] and d["issued_on"] == rx["issued_on"] and d["appointment"]["id"] == a.id
+    assert [i["medicine"] for i in d["items"]] == ["Ibuprofen 400 mg", "Omeprazole 20 mg"] and d["duration_days"] == 7 and d["instructions"] == "Updated"
+    assert c.get(url, headers=h).json()["items"][1]["timing"] == "Morning"
+    assert d["updated_at"] and len(d["history"]) == 1 and d["history"][0]["previous"]["items"][0]["medicine"] == "Paracetamol 500 mg" and d["history"][0]["previous"]["duration_days"] == 5
+    assert c.put(url, headers=h, json=new).json()["history"].__len__() == 1      # unchanged save adds no revision
+    from app.models.portal import PortalNotification
+    from sqlalchemy import select
+    world.db.expire_all()
+    n = world.db.scalars(select(PortalNotification).where(PortalNotification.user_id == pat.id, PortalNotification.kind == "prescription_updated")).all()
+    assert len(n) == 1 and "Rx-1001" in n[0].message
+    for bad in (dict(new, items=[]), dict(new, duration_days=0), dict(new, instructions="x" * 1001), dict(new, items=[{"medicine": "", "dosage": "a", "timing": "b"}])):
+        assert c.put(url, headers=h, json=bad).status_code == 422, bad
+    assert c.get(url, headers=h).json()["duration_days"] == 7
+    assert c.put("/api/v1/doctor/prescriptions/999", headers=h, json=new).json()["detail"] == "NOT_FOUND"
+
+
 def test_prescription_date_filters(world):
     from datetime import date, timedelta
     doc, pat, h = setup_basic(world); c = world.client

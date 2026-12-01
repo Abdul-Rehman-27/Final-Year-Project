@@ -11,7 +11,6 @@ class Role(str, enum.Enum):
     PATIENT = "patient"
     DOCTOR = "doctor"
     ADMIN = "admin"
-    RECEPTIONIST = "receptionist"
 
 
 class User(Base):

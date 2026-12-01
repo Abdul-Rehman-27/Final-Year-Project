@@ -563,3 +563,10 @@ def test_summarizer_scores_text_matching():
     assert empty["coverage"] is None and empty["allergyRecall"] is None
     out = aggregate_summarizer({"patients": [scores, {"error": "failed"}]})
     assert out["allergyRecall"] == 0.5 and out["coverage"] == 0.6
+
+
+def test_history_case_scores():
+    from app.services.evaluation import history_case_scores
+    assert history_case_scores(["a", "b"], ["a", "c"]) == {"precision": 0.5, "recall": 0.5, "f1": 0.5}
+    assert history_case_scores([], []) == {"precision": 1.0, "recall": 1.0, "f1": 1.0}
+    assert history_case_scores([], ["a"])["recall"] == 0.0 and history_case_scores(["x"], [])["precision"] == 0.0

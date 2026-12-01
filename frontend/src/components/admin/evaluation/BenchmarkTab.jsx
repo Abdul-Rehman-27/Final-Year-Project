@@ -11,6 +11,7 @@ import ConfirmDialog from "../../common/ConfirmDialog.jsx";
 import DataTable from "../../common/DataTable.jsx";
 import Select from "../../common/Select.jsx";
 import QueryFormModal from "./QueryFormModal.jsx";
+import HistoryEvaluationCard from "./HistoryEvaluationCard.jsx";
 import SummarizerPatientsCard from "./SummarizerPatientsCard.jsx";
 
 const PAGE_SIZE = 10;
@@ -34,7 +35,7 @@ function Progress({ label, value, max }) {
 }
 
 /** The 400-query bilingual benchmark: progress to target, filters, add / edit / delete, CSV export. */
-export default function BenchmarkTab({ queries, loading, addQuery, updateQuery, removeQuery, summarizer }) {
+export default function BenchmarkTab({ queries, loading, addQuery, updateQuery, removeQuery, summarizer, historyModels }) {
   const { t } = useLanguage();
   const [search, setSearch] = useState("");
   const [langFilter, setLangFilter] = useState("");
@@ -148,6 +149,8 @@ export default function BenchmarkTab({ queries, loading, addQuery, updateQuery, 
           setLimit={summarizer.setPatientLimit}
         />
       )}
+
+      {summarizer && <HistoryEvaluationCard patients={summarizer.patients} models={historyModels || { groq: [], ollama: [] }} />}
 
       <Card>
         <div className="flex flex-wrap items-end gap-3 p-6 pb-4">

@@ -110,7 +110,7 @@ export const mockDoctorPortalService={
    if(!person)error("NOT_FOUND",404);
    const linked=item.appointment_id==null?null:appts.find(a=>String(a.id)===String(item.appointment_id));
    if(item.appointment_id!=null&&(!linked||linked.patient_id!==item.patient_id))error("NOT_FOUND",404);
-   return {id:item.id,rx_no:item.rx_no,patient_id:item.patient_id,patient_name:item.patient_name,issued_on:item.issued_on,duration_days:item.duration_days,status:effectivePrescriptionStatus(item),doctor:{name:doctor().full_name,department:doctor().department||null},patient:{name:person.full_name,age:person.age??null,gender:person.gender??null},appointment:linked?{id:linked.id,booking_no:linked.booking_no,starts_at:linked.starts_at,token_no:linked.token_no??null,room_label:linked.room_label||""}:null,items:clone(item.items||[]),instructions:item.instructions||""};
+   return {id:item.id,rx_no:item.rx_no,patient_id:item.patient_id,patient_name:item.patient_name,issued_on:item.issued_on,duration_days:item.duration_days,status:effectivePrescriptionStatus(item),doctor:{name:doctor().full_name,department:doctor().department||null},patient:{name:person.full_name,age:person.age??null,gender:person.gender??null},appointment:linked?{id:linked.id,booking_no:linked.booking_no,starts_at:linked.starts_at,token_no:linked.token_no??null,room_label:linked.room_label||""}:null,items:clone(item.items||[]),instructions:item.instructions||"",updated_at:item.updated_at||null,history:clone(item.history||[])};
  },
  async listPatients(params={}){
    await delay();
@@ -166,6 +166,23 @@ export const mockDoctorPortalService={
  },
  async saveSchedule(days){return this.putSchedule(days);},
  async getLabTests(){await delay();return clone(labTests);}, async listLabReports(params={}){await delay();const rows=reports.filter(x=>String(x.doctor_id)===String(doctor().id)&&(!params.status||x.status===params.status)).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));return {items:clone(rows.slice(params.offset||0,(params.offset||0)+(params.limit||25))),total:rows.length};}, async createLabReport(body){await delay();const patient=people.find(p=>p.id===Number(body.patient_id));if(!patient||!hasDoctorRelationship(patient.id))error("NOT_FOUND",404);const test=labTests.find(x=>x.id===Number(body.test_id));if(!test)error("NOT_FOUND",404);if(String(body.notes||"").length>500)error("VALIDATION_ERROR",422);const appointment=body.appointment_id?findAppointment(body.appointment_id):null;if(appointment&&(appointment.patient_id!==Number(body.patient_id)||! ["confirmed","completed"].includes(appointment.status)))error("NOT_FOUND",404);const highest=reports.reduce((n,r)=>Math.max(n,Number(String(r.report_no).split("-").at(-1))||0),1000);const item={id:Date.now(),doctor_id:doctor().id,appointment_id:appointment?.id,report_no:`${test.kind==="lab"?"LAB":"RAD"}-${Math.max(1000,highest)+1}`,test_name:test.name,kind:test.kind,patient_id:Number(body.patient_id),patient_name:patient.full_name,status:"requested",created_at:new Date().toISOString(),scheduled_for:null,notes:body.notes||"",results:[],files:[]};reports.unshift(item);return clone(item);}, async getLabReport(id){await delay();const x=reports.find(r=>String(r.id)===String(id)&&String(r.doctor_id)===String(doctor().id));if(!x)error("NOT_FOUND",404);return clone(x);}, async getLabFile(reportId,fileId){await delay();const report=reports.find(r=>String(r.id)===String(reportId)&&String(r.doctor_id)===String(doctor().id));if(!report||!report.files?.some(f=>String(f.id)===String(fileId)))error("NOT_FOUND",404);return new Blob([`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><defs><linearGradient id="g"><stop stop-color="#dcefeb"/><stop offset="1" stop-color="#55706c"/></linearGradient></defs><rect width="800" height="500" fill="url(#g)"/><circle cx="400" cy="250" r="130" fill="none" stroke="#fff" stroke-width="8"/><text x="400" y="460" text-anchor="middle" font-family="sans-serif" font-size="24" fill="#fff">Chest X-ray preview</text></svg>`],{type:"image/svg+xml"});},
+ async updatePrescription(id,body){
+   await delay();
+   const record=rx.find(r=>String(r.id)===String(id));
+   if(!record||(record.doctor_id!=null&&String(record.doctor_id)!==String(doctor().id)))error("NOT_FOUND",404);
+   if(record.status!=="active")error("RX_NOT_EDITABLE",409);
+   const items=body?.items;
+   const validItems=Array.isArray(items)&&items.length>=1&&items.length<=10&&items.every(item=>item&&typeof item.medicine==="string"&&item.medicine.trim().length>0&&item.medicine.length<=100&&typeof item.dosage==="string"&&item.dosage.trim().length>0&&item.dosage.length<=60&&typeof item.timing==="string"&&item.timing.trim().length>0&&item.timing.length<=80);
+   const duration=Number(body?.duration_days),instructions=body?.instructions??"";
+   if(!validItems||!Number.isInteger(duration)||duration<1||duration>365||typeof instructions!=="string"||instructions.length>1000)error("VALIDATION_ERROR",422);
+   const nextItems=items.map(item=>({medicine:item.medicine.trim(),dosage:item.dosage.trim(),timing:item.timing.trim()}));
+   if(JSON.stringify(nextItems)===JSON.stringify(record.items)&&duration===record.duration_days&&instructions.trim()===(record.instructions||"").trim())return this.getPrescription(id);
+   const when=new Date().toISOString();
+   record.history=[{id:Date.now(),edited_at:when,edited_by:doctor().full_name,previous:{items:clone(record.items||[]),duration_days:record.duration_days,instructions:record.instructions||""}},...(record.history||[])];
+   record.items=nextItems;record.updated_at=when;
+   record.duration_days=duration;record.instructions=instructions;
+   return this.getPrescription(id);
+ },
  async createPrescription(id,body){
    await delay();
    const a=findAppointment(id);

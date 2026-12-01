@@ -19,7 +19,3 @@ medical-chat-*.txt
 __pycache__/
 node_modules/
 *.zip
-# USB phone bridge
-tools/phone_bridge.log*
-tools/platform-tools/
-tools/_platform-tools.zip

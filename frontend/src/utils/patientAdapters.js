@@ -22,7 +22,7 @@ export function tokenSlipView(s, lang = "en") {
 
 const RX_STATUS = { active: "Active", completed: "Completed", cancelled: "Cancelled" };
 export function prescriptionView(r, lang = "en") {
-  return { id: r.rx_no, apiId: r.id, doctor: r.doctor_name, department: r.department || "", age: r.patient?.age ?? "—", sex: cap(r.patient?.gender) || "—", status: RX_STATUS[r.status] || cap(r.status), duration: `${r.duration_days} days`, givenOn: formatDateLong(r.issued_on, lang), patient: personLine(r.patient), patientName: r.patient?.full_name || "", medicines: (r.items || []).map((i) => ({ name: i.medicine, dosage: i.dosage, timing: i.timing })), note: r.instructions || "", hospital: r.hospital ? hospitalView(r.hospital) : null };
+  return { id: r.rx_no, apiId: r.id, doctor: r.doctor_name, department: r.department || "", age: r.patient?.age ?? "—", sex: cap(r.patient?.gender) || "—", status: RX_STATUS[r.status] || cap(r.status), duration: `${r.duration_days} days`, givenOn: formatDateLong(r.issued_on, lang), patient: personLine(r.patient), patientName: r.patient?.full_name || "", medicines: (r.items || []).map((i) => ({ name: i.medicine, dosage: i.dosage, timing: i.timing })), note: r.instructions || "", updatedAt: r.updated_at || null, hospital: r.hospital ? hospitalView(r.hospital) : null };
 }
 
 export const isActiveLabStatus = (s) => s !== "ready";

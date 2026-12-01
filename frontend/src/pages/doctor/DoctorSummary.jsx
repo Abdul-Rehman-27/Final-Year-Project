@@ -3,8 +3,11 @@ import { Link, useParams } from "react-router-dom";
 
 import Alert from "../../components/common/Alert.jsx";
 import Button from "../../components/common/Button.jsx";
-import PageHeader from "../../components/common/PageHeader.jsx";
+import LanguageSwitch from "../../components/common/LanguageSwitch.jsx";
 import SummaryCard from "../../components/doctor/SummaryCard.jsx";
+import HistoryLinksCard from "../../components/doctor/HistoryLinksCard.jsx";
+import { DiagnosesCard, HistorySummaryCard, PreviousDiagnosesCard } from "../../components/doctor/HistoryOverviewCards.jsx";
+import useHistoryOverview from "../../components/doctor/useHistoryOverview.js";
 import AllergyEditor from "../../components/doctor/AllergyEditor.jsx";
 import LabReportModal from "../../components/doctor/LabReportModal.jsx";
 import { allergyCardState, reportCardRule, summaryPhase } from "../../utils/allergyRules.js";
@@ -42,6 +45,12 @@ function statusLabel(status, t) {
   return t(key) === key ? status : t(key);
 }
 
+const GOOD_STATUS = new Set(["completed", "confirmed", "booked", "scheduled"]);
+
+function initialsOf(name) {
+  return (name || "").split(/\s+/).filter(Boolean).slice(0, 2).map((part) => Array.from(part)[0]).join("").toUpperCase() || "—";
+}
+
 function fieldContent(value, t) {
   if (!value || value === NOT_DOCUMENTED) {
     return <span className="text-ink-muted">{t("doctor.summary.noData")}</span>;
@@ -71,6 +80,8 @@ export default function DoctorSummary() {
   const [viewReport, setViewReport] = useState({ report: null, loading: false, error: null, open: false });
   const [elapsed, setElapsed] = useState(0);
   const abortRef = useRef(null);
+  const currentPatientId = queueRoute ? appointment?.patient?.id : routePatientId;
+  const overview = useHistoryOverview(currentPatientId);
 
   useEffect(() => {
     if (!summaryLoading) return undefined;
@@ -188,11 +199,6 @@ export default function DoctorSummary() {
     ? t(`doctor.gender.${genderKey}`)
     : genderValue;
   const age = snapshot.age == null ? "—" : `${snapshot.age} ${t("doctor.summary.yearsShort")}`;
-  const titleSubtitle = fill(t("doctor.summary.subtitle"), {
-    name: snapshot.name,
-    age,
-    gender,
-  });
   const summaryValue = (key) => summary?.fields?.[key] || NOT_DOCUMENTED;
   const complaint = summaryValue("chief_complaint");
   const complaintItems = complaint.split(/[\n;]/).map((item) => item.trim()).filter(Boolean);
@@ -203,6 +209,17 @@ export default function DoctorSummary() {
   const backTo = queueRoute ? `/doctor/queue/${appointmentId}` : `/doctor/patients/${routePatientId}`;
   const lastVisit = snapshot.last_visit;
   const hospitalName = hospital?.name || t("brand");
+  const phase = summaryPhase({ loading: summaryLoading, elapsedMs: elapsed, error: summaryError });
+  const lastVisitText = lastVisit
+    ? fill(t("doctor.summary.lastVisit"), {
+        date: formatDayMonth(lastVisit.starts_at, lang, hospital?.timezone, true),
+        department: lastVisit.department || "—",
+      })
+    : t("doctor.summary.noPrevious");
+  const medsValue = summaryValue("medications");
+  const medItems = medsValue === NOT_DOCUMENTED
+    ? []
+    : medsValue.split("\n").map((item) => item.replace(/^[-•*]\s*/, "").trim()).filter(Boolean);
 
   return (
     <div className="doctor-summary-page">
@@ -218,119 +235,154 @@ export default function DoctorSummary() {
         </div>
       </header>
 
-      <Link to={backTo} className="doctor-summary-screen-only mb-2 inline-block font-bold text-brand-700">
-        ← {crumbs}
-      </Link>
-      <PageHeader showLanguage title={t("doctor.summary.title")} subtitle={titleSubtitle} />
-
-      {summary && (
-        <div className="doctor-summary-screen-notice mb-5">
-          <div className="rounded-xl border border-dashed border-brand-600 bg-brand-50 px-4 py-3 font-semibold text-brand-800">
-            {fill(t("doctor.summary.auto"), {
-              date: formatShort(summary.created_at, lang, hospital?.timezone),
-            })}
-          </div>
+      <div className="space-y-5">
+        <div className="doctor-summary-screen-only flex items-center justify-between gap-3">
+          <Link to={backTo} className="font-bold text-brand-700 hover:underline">← {crumbs}</Link>
+          <div className="hidden lg:block"><LanguageSwitch /></div>
         </div>
-      )}
 
-      <div className="doctor-summary-grid grid gap-5 lg:grid-cols-3">
-        <SummaryCard title={t("doctor.summary.snapshot")}>
-          <p className="text-xl font-black">{snapshot.name}</p>
-          <p className="text-ink-muted">{age} · {gender}</p>
-          <p className="mt-4">
-            {lastVisit
-              ? fill(t("doctor.summary.lastVisit"), {
-                  date: formatDayMonth(lastVisit.starts_at, lang, hospital?.timezone, true),
-                  department: lastVisit.department || "—",
-                })
-              : t("doctor.summary.noPrevious")}
-          </p>
-        </SummaryCard>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-4">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-brand-700 text-xl font-bold text-white" aria-hidden="true">
+              {initialsOf(snapshot.name)}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-[.08em] text-ink-muted">{t("doctor.summary.title")}</p>
+              <h1 className="text-3xl font-black leading-tight">{snapshot.name}</h1>
+              <p className="mt-1 text-ink-muted">{age} · {gender} · {lastVisitText}</p>
+            </div>
+          </div>
+          <Button className="doctor-summary-screen-only" variant="secondary" fullWidth={false} onClick={() => window.print()}>
+            {t("doctor.summary.print")}
+          </Button>
+        </div>
 
-        <SummaryCard title={t("doctor.summary.allergies")} warning>
+        {summary && (
+          <div className="doctor-summary-screen-notice">
+            <div className="rounded-xl border border-dashed border-brand-600 bg-brand-50 px-4 py-2.5 text-sm font-semibold text-brand-800">
+              {fill(t("doctor.summary.auto"), {
+                date: formatShort(summary.created_at, lang, hospital?.timezone),
+              })}
+            </div>
+          </div>
+        )}
+
+        <section className="doctor-summary-card flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-3.5" aria-label={t("doctor.summary.allergies")}>
+          <span className="text-xs font-bold uppercase tracking-[.08em] text-amber-900">{t("doctor.summary.allergies")}</span>
           {allergyError ? <Alert>{t("doctor.allergy.loadFailed")}</Alert> : !allergyData ? (
-            <p className="animate-pulse text-ink-muted">{t("common.loading")}</p>
+            <span className="animate-pulse text-ink-muted">{t("common.loading")}</span>
           ) : (() => {
             const state = allergyCardState(allergyData);
             const last = allergyData.items.slice().sort((x, y) => Date.parse(y.last_changed_at) - Date.parse(x.last_changed_at))[0];
             return (
               <>
                 {state === "rows" && (
-                  <ul className="divide-y divide-line">
+                  <ul className="flex flex-wrap gap-x-8 gap-y-1">
                     {allergyData.items.map((row) => (
-                      <li key={row.id} className="py-2 first:pt-0 last:pb-0">
-                        <span className="font-bold">{row.substance}</span>
-                        {row.severity && <span> · {t(`doctor.allergy.severities.${row.severity}`)}</span>}
-                        {row.reaction && <span className="text-ink-muted"> · {row.reaction}</span>}
+                      <li key={row.id} className="flex flex-wrap items-center gap-2">
+                        <span className="text-lg font-bold">{row.substance}</span>
+                        {row.severity && <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-amber-900">{t(`doctor.allergy.severities.${row.severity}`)}</span>}
+                        {row.reaction && <span className="text-amber-950/80">{row.reaction}</span>}
                       </li>
                     ))}
                   </ul>
                 )}
                 {state === "none" && (
                   <>
-                    <p className="font-bold">{t("doctor.allergy.noKnown")}</p>
-                    <p className="mt-1 text-ink-muted">{fill(t("doctor.allergy.noKnownConfirmed"), { who: allergyData.status?.confirmed_by_name || "—", date: formatShort(allergyData.status?.confirmed_at, lang, hospital?.timezone) })}</p>
+                    <span className="text-lg font-bold">{t("doctor.allergy.noKnown")}</span>
+                    <span className="text-ink-muted">{fill(t("doctor.allergy.noKnownConfirmed"), { who: allergyData.status?.confirmed_by_name || "—", date: formatShort(allergyData.status?.confirmed_at, lang, hospital?.timezone) })}</span>
                   </>
                 )}
                 {state === "notRecorded" && (
                   <>
-                    <p className="font-bold">{t("doctor.common.notRecorded")}</p>
-                    <p className="mt-1 text-ink-muted">{t("doctor.common.askPatient")}</p>
+                    <span className="text-lg font-bold">{t("doctor.common.notRecorded")}</span>
+                    <span className="text-ink-muted">{t("doctor.common.askPatient")}</span>
                   </>
                 )}
-                {state === "rows" && last && <p className="mt-2 text-xs text-ink-muted">{fill(t("doctor.allergy.lastChanged"), { who: last.last_changed_by_name || "—", date: formatShort(last.last_changed_at, lang, hospital?.timezone) })}</p>}
-                <Button className="doctor-summary-screen-only mt-3" variant="secondary" fullWidth={false} onClick={() => setEditorOpen(true)}>{t("doctor.allergy.edit")}</Button>
+                <Button className="doctor-summary-screen-only ms-auto" variant="secondary" size="sm" fullWidth={false} onClick={() => setEditorOpen(true)}>{t("doctor.allergy.edit")}</Button>
+                {state === "rows" && last && <p className="w-full text-xs text-ink-muted">{fill(t("doctor.allergy.lastChanged"), { who: last.last_changed_by_name || "—", date: formatShort(last.last_changed_at, lang, hospital?.timezone) })}</p>}
               </>
             );
           })()}
-        </SummaryCard>
+        </section>
 
-        {(() => {
-          const phase = summaryPhase({ loading: summaryLoading, elapsedMs: elapsed, error: summaryError });
-          if (phase === "timeout" || phase === "unavailable") {
-            const cancelled = summaryError?.code === "CANCELLED";
-            return (
-              <div className="doctor-summary-ai-error lg:col-span-1">
-                <Alert>{cancelled ? t("doctor.summaryState.cancelled") : phase === "timeout" ? t("doctor.summaryState.timeout") : t("doctor.summary.failure")}</Alert>
-                <Button className="mt-3" fullWidth={false} onClick={retrySummary}>{t("doctor.summaryState.retry")}</Button>
-              </div>
-            );
-          }
-          if (phase === "preparing" || phase === "slow") {
-            return (
-              <div className="lg:col-span-1">
-                <SummaryCard title={t("doctor.summary.complaint")}>
-                  <p className="animate-pulse text-ink-muted">{t("doctor.summaryState.preparing")}</p>
-                  {phase === "slow" && <p className="mt-2 text-ink-muted">{t("doctor.summaryState.slow")}</p>}
-                  <Button className="doctor-summary-screen-only mt-3" variant="secondary" fullWidth={false} onClick={cancelSummary}>{t("doctor.summaryState.cancel")}</Button>
-                </SummaryCard>
-              </div>
-            );
-          }
-          return null;
-        })()}
-        {summary && (
-          <>
+        <div className="doctor-summary-grid doctor-summary-grid--single grid gap-5 lg:grid-cols-3">
+          <DiagnosesCard ov={overview} />
+          <PreviousDiagnosesCard ov={overview} />
+          <SummaryCard accent title={t("doctor.summary.medicines")} count={summary ? medItems.length : undefined}>
+            {!summary ? (
+              <p className={summaryLoading ? "animate-pulse text-ink-muted" : "text-ink-muted"}>
+                {summaryLoading ? t("doctor.summaryState.preparing") : t("doctor.summary.noData")}
+              </p>
+            ) : medItems.length ? (
+              <ul className="space-y-2.5">
+                {medItems.map((item, index) => (
+                  <li key={`${index}-${item}`} className="rounded-xl bg-surface px-4 py-3 font-semibold">{item}</li>
+                ))}
+              </ul>
+            ) : fieldContent(medsValue, t)}
+          </SummaryCard>
+        </div>
+
+        <div className="doctor-summary-grid doctor-summary-grid--single grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start">
+          <HistorySummaryCard ov={overview} />
+          <SummaryCard title={t("doctor.summary.past")}>
+            {base.past_appointments.length ? (
+              <ul className="divide-y divide-line">
+                {base.past_appointments.map((item, index) => (
+                  <li key={`${item.starts_at}-${index}`} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="font-bold">{item.doctor_name}</p>
+                      <p className="text-sm text-ink-muted">{item.department || "—"}</p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <span className="text-sm text-ink-muted">{formatDayMonth(item.starts_at, lang, hospital?.timezone)}</span>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${GOOD_STATUS.has(item.status) ? "bg-brand-tint text-brand-deep" : "bg-slate-200 text-slate-700"}`}>
+                        {statusLabel(item.status, t)}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-ink-muted">{t("doctor.summary.noPrevious")}</p>
+            )}
+          </SummaryCard>
+        </div>
+
+        <div className="doctor-summary-grid grid gap-5 md:grid-cols-2">
+          {(phase === "timeout" || phase === "unavailable") && (
+            <div className="doctor-summary-ai-error md:col-span-2">
+              <Alert>{summaryError?.code === "CANCELLED" ? t("doctor.summaryState.cancelled") : phase === "timeout" ? t("doctor.summaryState.timeout") : t("doctor.summary.failure")}</Alert>
+              <Button className="mt-3" fullWidth={false} onClick={retrySummary}>{t("doctor.summaryState.retry")}</Button>
+            </div>
+          )}
+          {(phase === "preparing" || phase === "slow") && (
             <SummaryCard title={t("doctor.summary.complaint")}>
-              {complaintIsList ? (
-                <ul className="divide-y divide-line">
-                  {complaintItems.map((item, index) => (
-                    <li key={`${index}-${item}`} className="py-2 first:pt-0 last:pb-0">{item}</li>
-                  ))}
-                </ul>
-              ) : fieldContent(complaint, t)}
+              <p className="animate-pulse text-ink-muted">{t("doctor.summaryState.preparing")}</p>
+              {phase === "slow" && <p className="mt-2 text-ink-muted">{t("doctor.summaryState.slow")}</p>}
+              <Button className="doctor-summary-screen-only mt-3" variant="secondary" fullWidth={false} onClick={cancelSummary}>{t("doctor.summaryState.cancel")}</Button>
             </SummaryCard>
+          )}
+          {summary && (
+            <>
+              <SummaryCard title={t("doctor.summary.complaint")}>
+                {complaintIsList ? (
+                  <ul className="divide-y divide-line">
+                    {complaintItems.map((item, index) => (
+                      <li key={`${index}-${item}`} className="py-2 first:pt-0 last:pb-0">{item}</li>
+                    ))}
+                  </ul>
+                ) : fieldContent(complaint, t)}
+              </SummaryCard>
+              <SummaryCard title={t("doctor.summary.results")}>
+                {fieldContent(summaryValue("vitals_and_results"), t)}
+              </SummaryCard>
+            </>
+          )}
+        </div>
 
-            <SummaryCard title={t("doctor.summary.medicines")}>
-              {fieldContent(summaryValue("medications"), t)}
-            </SummaryCard>
-            <SummaryCard title={t("doctor.summary.results")}>
-              {fieldContent(summaryValue("vitals_and_results"), t)}
-            </SummaryCard>
-          </>
-        )}
-
-        <SummaryCard title={t("doctor.reports.title")} className="lg:col-span-3">
+        <SummaryCard title={t("doctor.reports.title")}>
           {cardsError ? <Alert>{t("doctor.reports.loadFailed")}</Alert> : !cards ? (
             <p className="animate-pulse text-ink-muted">{t("common.loading")}</p>
           ) : cards.length === 0 ? <p className="text-ink-muted">{t("doctor.reports.none")}</p> : (
@@ -353,47 +405,43 @@ export default function DoctorSummary() {
           )}
         </SummaryCard>
 
-        <SummaryCard title={t("doctor.summary.past")}>
-          {base.past_appointments.length ? (
-            <ul className="divide-y divide-line">
-              {base.past_appointments.map((item, index) => (
-                <li key={`${item.starts_at}-${index}`} className="py-2 first:pt-0 last:pb-0">
-                  {fill(t("doctor.summary.pastAppointment"), {
-                    doctor: item.doctor_name,
-                    department: item.department || "—",
-                    date: formatDayMonth(item.starts_at, lang, hospital?.timezone),
-                    status: statusLabel(item.status, t),
-                  })}
-                </li>
+        {summary && (
+          <details className="doctor-summary-more rounded-2xl border border-line bg-white p-5 shadow-sm">
+            <summary className="cursor-pointer font-bold">{t("doctor.summary.more")}</summary>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              {MORE_FIELDS.map(([key, label]) => (
+                <section key={key}>
+                  <h3 className="text-xs font-bold uppercase tracking-[.08em] text-brand-700">
+                    {t(`doctor.summary.${label}`)}
+                  </h3>
+                  <div className="mt-1 whitespace-pre-line">
+                    {fieldContent(summaryValue(key), t)}
+                  </div>
+                </section>
               ))}
-            </ul>
-          ) : (
-            <p className="text-ink-muted">{t("doctor.summary.noPrevious")}</p>
-          )}
-        </SummaryCard>
-      </div>
+            </div>
+          </details>
+        )}
 
-      {summary && (
-        <details className="doctor-summary-more mt-5 rounded-2xl border border-line bg-white p-5">
-          <summary className="cursor-pointer font-bold">{t("doctor.summary.more")}</summary>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">
-            {MORE_FIELDS.map(([key, label]) => (
-              <section key={key}>
-                <h3 className="text-xs font-bold uppercase tracking-[.08em] text-brand-700">
-                  {t(`doctor.summary.${label}`)}
-                </h3>
-                <div className="mt-1 whitespace-pre-line">
-                  {fieldContent(summaryValue(key), t)}
-                </div>
-              </section>
-            ))}
-          </div>
-        </details>
-      )}
+        <HistoryLinksCard patientId={currentPatientId} />
+
+        <div className="doctor-summary-screen-only flex flex-wrap gap-3">
+          <Link to={backTo}>
+            <Button variant="secondary" fullWidth={false}>← {t(queueRoute ? "doctor.summary.backAppointment" : "doctor.summary.backProfile")}</Button>
+          </Link>
+          {queueRoute && (appointment?.visit_status === "in_progress" ? (
+            <Link to={`/doctor/queue/${appointmentId}/prescription/new`}>
+              <Button fullWidth={false}>{t("doctor.summary.writeRx")}</Button>
+            </Link>
+          ) : (
+            <Button fullWidth={false} disabled>{t("doctor.summary.writeRx")}</Button>
+          ))}
+        </div>
+      </div>
 
       <AllergyEditor
         open={editorOpen}
-        patientId={queueRoute ? appointment?.patient?.id : routePatientId}
+        patientId={currentPatientId}
         data={allergyData}
         timeZone={hospital?.timezone}
         onChanged={setAllergyData}
@@ -408,22 +456,6 @@ export default function DoctorSummary() {
           onRetry={() => {}}
         />
       )}
-
-      <div className="doctor-summary-screen-only mt-5 flex flex-wrap gap-3">
-        <Link to={backTo}>
-          <Button variant="secondary" fullWidth={false}>← {t(queueRoute ? "doctor.summary.backAppointment" : "doctor.summary.backProfile")}</Button>
-        </Link>
-        {queueRoute && (appointment?.visit_status === "in_progress" ? (
-          <Link to={`/doctor/queue/${appointmentId}/prescription/new`}>
-            <Button fullWidth={false}>{t("doctor.summary.writeRx")}</Button>
-          </Link>
-        ) : (
-          <Button fullWidth={false} disabled>{t("doctor.summary.writeRx")}</Button>
-        ))}
-        <Button className="ms-auto" variant="secondary" fullWidth={false} onClick={() => window.print()}>
-          {t("doctor.summary.print")}
-        </Button>
-      </div>
     </div>
   );
 }

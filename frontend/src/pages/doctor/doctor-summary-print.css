@@ -87,6 +87,10 @@
     gap: 12px !important;
   }
 
+  .doctor-summary-grid--single {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
   .doctor-summary-card,
   .doctor-summary-more {
     break-inside: avoid;

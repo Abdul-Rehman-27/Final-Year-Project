@@ -258,3 +258,33 @@ async def run_evaluation_background(run_id: int, provider: str, model: str):
             db.commit()
     finally:
         db.close()
+
+
+HISTORY_MODES = ("llm", "rag", "rag_kg")
+
+
+def history_case_scores(predicted: list[str], relevant: list[str]) -> dict:
+    """Precision / recall / F1 of the events the system linked against the doctor-marked relevant events (an empty side counts as perfect only when both are empty)."""
+    pred, rel = set(predicted), set(relevant)
+    hit = len(pred & rel)
+    precision = hit / len(pred) if pred else (1.0 if not rel else 0.0)
+    recall = hit / len(rel) if rel else 1.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return {"precision": round(precision, 3), "recall": round(recall, 3), "f1": round(f1, 3)}
+
+
+async def run_history_comparison(cases, provider: str, model: str) -> dict:
+    """Plain LLM vs LLM + retrieval vs LLM + retrieval + knowledge table, on the same annotated cases. A failed call counts as no prediction."""
+    out = {}
+    for mode in HISTORY_MODES:
+        rows = []
+        for case in cases:
+            try:
+                reply = await request("POST", "/api/v1/history/relevant-events", timeout=settings.SUMMARY_TIMEOUT_SECONDS,
+                                      json={"patient_id": str(case.patient_id), "complaint": case.complaint, "mode": mode, "provider": provider, "model": model})
+                predicted, error = [l["event_id"] for l in reply.get("links", []) if l.get("confidence") != "unlikely"], None
+            except MedicalAssistantError as exc:
+                predicted, error = [], str(exc)[:200]
+            rows.append({"caseId": case.id, "predicted": predicted, "error": error, **history_case_scores(predicted, case.relevant_event_ids or [])})
+        out[mode] = {"cases": rows, **{k: average(r[k] for r in rows) for k in ("precision", "recall", "f1")}}
+    return out
