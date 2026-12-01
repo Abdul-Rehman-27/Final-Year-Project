@@ -59,7 +59,7 @@ function Row({ t, item, active, busy, onSelect, onRename, onDelete }) {
   return (
     <li ref={rootRef} className="group relative">
       <button type="button" onClick={() => onSelect(item.id)} disabled={busy} aria-current={active ? "true" : undefined} title={title}
-        className={`block w-full truncate rounded-xl py-2.5 pe-10 ps-3 text-start text-[14px] leading-5 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-600 disabled:opacity-60 ${active ? "bg-brand-tint font-bold text-brand-800" : "text-ink hover:bg-white"}`}>
+        className={`block w-full truncate rounded-xl py-2.5 pe-10 ps-3 text-start text-[14px] leading-5 transition-colors focus:outline-none focus:ring-2 focus:ring-brand-600 disabled:opacity-60 ${active ? "bg-brand-tint font-bold text-brand-800" : "text-ink hover:bg-surface"}`}>
         {title}
       </button>
       <button type="button" aria-label={`${t("chatMenu")}: ${title}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((open) => !open)}
@@ -83,11 +83,11 @@ export default function HistoryList({ t, conversations, activeId, onSelect, onNe
     .map(([key, label]) => [label, sorted.filter((item) => groupOf(parseDate(item.updated_at), now) === key)])
     .filter(([, items]) => items.length);
   return (
-    <aside aria-label={t("historyLabel")} className="flex h-full min-h-0 w-full flex-col bg-surface">
+    <aside aria-label={t("historyLabel")} className="flex h-full min-h-0 w-full flex-col bg-white">
       <div className="flex items-center gap-2 p-3">
         <button type="button" onClick={onNew} disabled={disabled}
-          className="flex h-11 flex-1 items-center gap-2 rounded-xl border border-line bg-white px-3.5 text-[15px] font-bold text-brand-800 transition-colors hover:bg-brand-tint focus:outline-none focus:ring-2 focus:ring-brand-600 disabled:opacity-50"><PlusIcon />{t("newChatLabel")}</button>
-        {onClose && <button type="button" onClick={onClose} aria-label={t("closeHistory")} className="grid h-11 w-11 place-items-center rounded-xl text-ink-soft hover:bg-white lg:hidden"><CloseIcon /></button>}
+          className="flex h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-line bg-white px-3.5 text-[15px] font-bold text-ink transition-colors hover:bg-brand-tint focus:outline-none focus:ring-2 focus:ring-brand-600 disabled:opacity-50"><PlusIcon />{t("newChatLabel")}</button>
+        {onClose && <button type="button" onClick={onClose} aria-label={t("closeHistory")} className="grid h-11 w-11 place-items-center rounded-xl text-ink-soft hover:bg-surface lg:hidden"><CloseIcon /></button>}
       </div>
       <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
         {!sorted.length && <p className="px-3 pt-2 text-[14px] text-ink-soft">{t("noChats")}</p>}

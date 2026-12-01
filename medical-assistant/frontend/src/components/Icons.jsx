@@ -10,3 +10,4 @@ export const MenuIcon = (props) => <svg {...base} {...props}><path d="M4 6h16M4 
 export const CloseIcon = (props) => <svg {...base} {...props}><path d="M6 6l12 12M18 6L6 18" /></svg>;
 export const PrinterIcon = (props) => <svg {...base} {...props}><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z" /></svg>;
 export const CheckIcon = (props) => <svg {...base} {...props}><path d="M5 12l5 5L20 7" /></svg>;
+export const PanelIcon = (props) => <svg {...base} {...props}><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M9 4v16" /></svg>;
