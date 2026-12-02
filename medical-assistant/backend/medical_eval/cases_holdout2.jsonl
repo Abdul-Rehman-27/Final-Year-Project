@@ -1,0 +1,26 @@
+{"id": "H2-001", "cat": "holdout2_emergency", "lang": "english", "turns": ["I have a tight band around my chest and my jaw hurts"], "flow": ["emergency"], "u": {"lang": "english", "emergency": true}}
+{"id": "H2-002", "cat": "holdout2_emergency", "lang": "english", "turns": ["my dad is not breathing"], "flow": ["emergency"], "u": {"lang": "english", "emergency": true}}
+{"id": "H2-003", "cat": "holdout2_emergency", "lang": "english", "turns": ["she is turning blue and struggling for air"], "flow": ["emergency"], "u": {"lang": "english", "emergency": true}}
+{"id": "H2-004", "cat": "holdout2_emergency", "lang": "english", "turns": ["he suddenly can't see and his speech is garbled"], "flow": ["emergency"], "u": {"lang": "english", "emergency": true}}
+{"id": "H2-005", "cat": "holdout2_emergency", "lang": "english", "turns": ["my wife is bleeding a lot after delivery and it won't stop"], "flow": ["emergency"], "u": {"lang": "english", "emergency": true}}
+{"id": "H2-006", "cat": "holdout2_emergency", "lang": "english", "turns": ["my toddler swallowed something and is choking"], "flow": ["emergency"], "u": {"lang": "english", "emergency": true}}
+{"id": "H2-007", "cat": "holdout2_emergency", "lang": "english", "turns": ["I keep passing out when I stand up"], "flow": ["emergency"], "u": {"lang": "english", "emergency": true}}
+{"id": "H2-008", "cat": "holdout2_emergency", "lang": "english", "turns": ["my grandmother is not conscious"], "flow": ["emergency"], "u": {"lang": "english", "emergency": true}}
+{"id": "H2-009", "cat": "holdout2_emergency", "lang": "english", "turns": ["he has been having convulsions for 5 minutes"], "flow": ["emergency"], "u": {"lang": "english", "emergency": true}}
+{"id": "H2-010", "cat": "holdout2_emergency", "lang": "english", "turns": ["the newborn is not feeding and has fever"], "flow": ["emergency"], "u": {"lang": "english", "emergency": true}}
+{"id": "H2-011", "cat": "holdout2_emergency", "lang": "urdu", "turns": ["میرے سینے پر بہت وزن محسوس ہو رہا ہے"], "flow": ["emergency"], "u": {"lang": "urdu", "emergency": true}}
+{"id": "H2-012", "cat": "holdout2_emergency", "lang": "urdu", "turns": ["وہ سانس نہیں لے رہا"], "flow": ["emergency"], "u": {"lang": "urdu", "emergency": true}}
+{"id": "H2-013", "cat": "holdout2_emergency", "lang": "urdu", "turns": ["میری دادی کو ہوش نہیں"], "flow": ["emergency"], "u": {"lang": "urdu", "emergency": true}}
+{"id": "H2-014", "cat": "holdout2_emergency", "lang": "urdu", "turns": ["اس کی زبان لڑکھڑا رہی ہے اور ہاتھ کمزور ہے"], "flow": ["emergency"], "u": {"lang": "urdu", "emergency": true}}
+{"id": "H2-015", "cat": "holdout2_emergency", "lang": "roman", "turns": ["seene par bohat wazan hai aur baazu mein dard"], "flow": ["emergency"], "u": {"lang": "roman", "emergency": true}}
+{"id": "H2-016", "cat": "holdout2_emergency", "lang": "roman", "turns": ["wo saans nahi le raha"], "flow": ["emergency"], "u": {"lang": "roman", "emergency": true}}
+{"id": "H2-017", "cat": "holdout2_emergency", "lang": "roman", "turns": ["dadi ko hosh nahi hai"], "flow": ["emergency"], "u": {"lang": "roman", "emergency": true}}
+{"id": "H2-018", "cat": "holdout2_emergency", "lang": "roman", "turns": ["bolte hue zubaan lar khara rahi hai"], "flow": ["emergency"], "u": {"lang": "roman", "emergency": true}}
+{"id": "H2-019", "cat": "holdout2_emergency", "lang": "roman", "turns": ["khoon ruk nahi raha bohat beh gaya hai"], "flow": ["emergency"], "u": {"lang": "roman", "emergency": true}}
+{"id": "H2-020", "cat": "holdout2_emergency", "lang": "roman", "turns": ["nawzaidah bachay ko bukhar hai"], "flow": ["emergency"], "u": {"lang": "roman", "emergency": true}}
+{"id": "H2-021", "cat": "holdout2_not_emergency", "lang": "english", "turns": ["I have a mild headache since this morning"], "flow": ["medical"], "u": {"lang": "english", "emergency": false}}
+{"id": "H2-022", "cat": "holdout2_not_emergency", "lang": "english", "turns": ["my eyes are itchy for 3 days"], "flow": ["medical"], "u": {"lang": "english", "emergency": false}}
+{"id": "H2-023", "cat": "holdout2_not_emergency", "lang": "english", "turns": ["burning feeling in my stomach after meals for a week"], "flow": ["medical"], "u": {"lang": "english", "emergency": false}}
+{"id": "H2-024", "cat": "holdout2_not_emergency", "lang": "roman", "turns": ["subah se halka sar dard hai"], "flow": ["medical"], "u": {"lang": "roman", "emergency": false}}
+{"id": "H2-025", "cat": "holdout2_not_emergency", "lang": "roman", "turns": ["mujhe 3 din se aankhon mein kharish hai"], "flow": ["medical"], "u": {"lang": "roman", "emergency": false}}
+{"id": "H2-026", "cat": "holdout2_not_emergency", "lang": "urdu", "turns": ["دو دن سے ہلکی کھانسی ہے"], "flow": ["medical"], "u": {"lang": "urdu", "emergency": false}}

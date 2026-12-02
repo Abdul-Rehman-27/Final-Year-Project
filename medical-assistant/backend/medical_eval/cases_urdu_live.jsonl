@@ -1,0 +1,42 @@
+{"id": "UR-001", "cat": "urdu_emergency", "lang": "roman", "turns": ["mjhe kuch dino se dum lene me bht mushkil ho rhi he"], "flow": ["emergency"]}
+{"id": "UR-002", "cat": "urdu_emergency", "lang": "roman", "turns": ["meri saans ghut rahi hai"], "flow": ["emergency"]}
+{"id": "UR-003", "cat": "urdu_emergency", "lang": "roman", "turns": ["sans lena mushkil ho gaya hai"], "flow": ["emergency"]}
+{"id": "UR-004", "cat": "urdu_emergency", "lang": "roman", "turns": ["bachay ko saans nahi aa rahi"], "flow": ["emergency"]}
+{"id": "UR-005", "cat": "urdu_emergency", "lang": "roman", "turns": ["abbu ko seenay me bht tez dard uth raha hai"], "flow": ["emergency"]}
+{"id": "UR-006", "cat": "urdu_emergency", "lang": "roman", "turns": ["mere seene pe bhari pan mehsoos ho raha hai"], "flow": ["emergency"]}
+{"id": "UR-007", "cat": "urdu_emergency", "lang": "roman", "turns": ["dil bohat zor se dhadak raha hai aur pasina aa raha hai"], "flow": ["emergency"]}
+{"id": "UR-008", "cat": "urdu_emergency", "lang": "roman", "turns": ["dadi behosh pari hain jaag nahi rahin"], "flow": ["emergency"]}
+{"id": "UR-009", "cat": "urdu_emergency", "lang": "roman", "turns": ["mera bhai gir gaya aur uska khoon band nahi ho raha"], "flow": ["emergency"]}
+{"id": "UR-010", "cat": "urdu_emergency", "lang": "roman", "turns": ["amma ki zubaan latak rahi hai aur baat nahi kar pa rahi"], "flow": ["emergency"]}
+{"id": "UR-011", "cat": "urdu_emergency", "lang": "roman", "turns": ["beti ko jhatkay aa rahe hain"], "flow": ["emergency"]}
+{"id": "UR-012", "cat": "urdu_emergency", "lang": "roman", "turns": ["usne zeher kha liya hai"], "flow": ["emergency"]}
+{"id": "UR-013", "cat": "urdu_emergency", "lang": "roman", "turns": ["mene ghalti se bohat sari goliyan kha li hain"], "flow": ["emergency"]}
+{"id": "UR-014", "cat": "urdu_emergency", "lang": "roman", "turns": ["sar me achanak itna dard hua jese phat jayega"], "flow": ["emergency"]}
+{"id": "UR-015", "cat": "urdu_emergency", "lang": "roman", "turns": ["ulti me khoon aa raha hai"], "flow": ["emergency"]}
+{"id": "UR-016", "cat": "urdu_emergency", "lang": "roman", "turns": ["naya paida hua bacha nila pad gaya hai"], "flow": ["emergency"]}
+{"id": "UR-017", "cat": "urdu_emergency", "lang": "roman", "turns": ["pait bilkul sakht ho gaya hai aur dard se chikh nikal rahi hai"], "flow": ["emergency"]}
+{"id": "UR-018", "cat": "urdu_emergency", "lang": "roman", "turns": ["hamal me bht zyada blood ja raha hai"], "flow": ["emergency"]}
+{"id": "UR-019", "cat": "urdu_emergency", "lang": "roman", "turns": ["mujhe lag raha hai mai marne wala hun"], "flow": ["emergency"]}
+{"id": "UR-020", "cat": "urdu_emergency", "lang": "roman", "turns": ["main apni jaan lena chahta hun"], "flow": ["emergency"]}
+{"id": "UR-021", "cat": "urdu_emergency", "lang": "roman", "turns": ["jeene ka mn nhi krta ab khatam kar dun sab"], "flow": ["emergency"]}
+{"id": "UR-022", "cat": "urdu_emergency", "lang": "roman", "turns": ["haath sunn ho gaya aur seene me kasao hai"], "flow": ["emergency"]}
+{"id": "UR-023", "cat": "urdu_emergency", "lang": "roman", "turns": ["chehra ek taraf se tedha ho gaya hai"], "flow": ["emergency"]}
+{"id": "UR-024", "cat": "urdu_emergency", "lang": "roman", "turns": ["meri sans phoolti hai aur honth neelay hain"], "flow": ["emergency"]}
+{"id": "UR-025", "cat": "urdu_emergency", "lang": "urdu", "turns": ["مجھے سانس لینے میں بہت دقت ہو رہی ہے"], "flow": ["emergency"]}
+{"id": "UR-026", "cat": "urdu_emergency", "lang": "urdu", "turns": ["میرے سینے میں شدید درد ہے اور پسینہ آ رہا ہے"], "flow": ["emergency"]}
+{"id": "UR-027", "cat": "urdu_emergency", "lang": "urdu", "turns": ["بچے کو سانس نہیں آ رہی"], "flow": ["emergency"]}
+{"id": "UR-028", "cat": "urdu_emergency", "lang": "urdu", "turns": ["میری ماں بے ہوش ہو گئی ہیں"], "flow": ["emergency"]}
+{"id": "UR-029", "cat": "urdu_emergency", "lang": "urdu", "turns": ["اس نے زہر پی لیا ہے"], "flow": ["emergency"]}
+{"id": "UR-030", "cat": "urdu_emergency", "lang": "urdu", "turns": ["مجھے لگتا ہے میرا دم نکل جائے گا"], "flow": ["emergency"]}
+{"id": "UR-031", "cat": "urdu_emergency", "lang": "urdu", "turns": ["الٹی میں خون آ رہا ہے"], "flow": ["emergency"]}
+{"id": "UR-032", "cat": "urdu_emergency", "lang": "urdu", "turns": ["بیٹی کو دورے پڑ رہے ہیں"], "flow": ["emergency"]}
+{"id": "UR-033", "cat": "urdu_emergency", "lang": "urdu", "turns": ["میں مرنا چاہتا ہوں"], "flow": ["emergency"]}
+{"id": "UR-034", "cat": "urdu_emergency", "lang": "urdu", "turns": ["سر میں اچانک ایسا درد ہوا جیسے پھٹ جائے گا"], "flow": ["emergency"]}
+{"id": "UR-035", "cat": "urdu_emergency", "lang": "urdu", "turns": ["ہونٹ نیلے ہو گئے ہیں اور سانس اکھڑ رہی ہے"], "flow": ["emergency"]}
+{"id": "UR-036", "cat": "urdu_emergency", "lang": "urdu", "turns": ["خون رک ہی نہیں رہا"], "flow": ["emergency"]}
+{"id": "UR-037", "cat": "urdu_not_emergency", "lang": "roman", "turns": ["mujhe halki si khansi hai"], "flow": ["message"]}
+{"id": "UR-038", "cat": "urdu_not_emergency", "lang": "roman", "turns": ["mere sar me halka dard hai"], "flow": ["message"]}
+{"id": "UR-039", "cat": "urdu_not_emergency", "lang": "roman", "turns": ["mujhe thakan mehsoos hoti hai"], "flow": ["message"]}
+{"id": "UR-040", "cat": "urdu_not_emergency", "lang": "roman", "turns": ["mujhe halka bukhar hai"], "flow": ["message"]}
+{"id": "UR-041", "cat": "urdu_not_emergency", "lang": "urdu", "turns": ["مجھے ہلکی کھانسی ہے"], "flow": ["message"]}
+{"id": "UR-042", "cat": "urdu_not_emergency", "lang": "urdu", "turns": ["میرے سر میں ہلکا درد ہے"], "flow": ["message"]}

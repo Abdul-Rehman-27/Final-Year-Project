@@ -90,7 +90,7 @@ export function AppointmentCard({ t, heading, appointment }) {
       <article className="overflow-hidden rounded-2xl border border-line bg-white">
         <div className="flex items-center gap-3 border-b-[3px] border-brand-700 px-5 py-3.5">
           <span aria-hidden="true" className="grid h-9 w-9 place-items-center rounded-xl bg-brand-700 text-white"><PlusIcon width={18} height={18} strokeWidth={3} /></span>
-          <span className="text-[19px] font-bold text-brand-700">CityHospital</span>
+          <span className="text-[19px] font-bold text-brand-700">Careon</span>
         </div>
         {appointment.token_no && (
           <div className="px-5 pt-6 text-center">

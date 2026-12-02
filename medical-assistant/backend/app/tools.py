@@ -14,32 +14,47 @@ import re
 from datetime import date
 from typing import Any, Callable
 
-from app import portal_flow, proposals, records
+from app import medical_knowledge, portal_flow, proposals, record_explanations, records
 from app.agent import AgentContext, ArgSpec, ToolCall, ToolSpec
 
 
 PROPOSE_TOOLS = ("propose_book", "propose_reschedule", "propose_cancel", "propose_cancel_all")
-RECORD_TOOLS = ("list_my_lab_reports", "get_lab_report", "list_my_prescriptions", "list_my_allergies", "search_my_records")   # phase 5 (+ phase 6 search)
+RECORD_TOOLS = ("list_my_lab_reports", "list_my_lab_bookings", "get_lab_report", "list_my_prescriptions", "list_my_allergies", "search_my_records", "explain_my_lab_report", "explain_my_prescription")   # phase 5 (+ phase 6 search)
 MAX_DOCTORS = 6
+MAX_DOCTORS_SCANNED = 30   # doctors checked by doctors_on_date
 MAX_SLOTS = 6
 STEM = 5   # "cardiology" and "cardiologist" both start with "cardi"
 
-AGENT_RULES = """
-Extra rules for this assistant:
-- Symptoms or a medical question: answer with the reply object. If seeing a doctor makes sense, first call find_doctors with ONE short specialty word (for example "cardiology"), then answer. The app shows the doctor names, dates and times itself, so never write doctor names, times, phone numbers or addresses in your reply text.
-- If the patient describes an emergency (the reply's emergency level is "emergency"), answer at once with NO tool call.
-- Questions about doctors, availability or free slots: use find_doctors, get_slots or next_slots, then answer with a short reply of type "message". Questions about the hospital (address, phone, email, opening or visiting hours, emergency number): call get_hospital_info first.
-- If the patient names a doctor (for example "Dr. Sana Malik" or "Dr. Sana"), call find_doctors with the doctor's name as the specialty argument. Do not ask for the specialty first. If several doctors match, show them; the patient chooses.
-- Never state hospital facts (hours, address, phone, email), doctor facts or free times from your own knowledge. They may only come from a TOOL RESULT in this turn. If you have no tool result for it, call the tool now.
-- Never write that you are checking, looking up or searching ("I'm checking the schedule", "let me look"). Either call the tool in this message, or answer. A final answer must never promise a later action.
-- Booking: only when propose_book, propose_reschedule, propose_cancel and propose_cancel_all are listed. "Cancel all my appointments" means propose_cancel_all; one appointment means look up the patient's appointments first, then propose_cancel with its id. Get the doctor id and a free time from find_doctors / get_slots / next_slots first (a message like "Book Dr. X on 2026-12-01 at 10:30" means: find the doctor, then call propose_book with that date and time). If the doctor, the date or the time is missing, ask for it. When you mention a clock time, write it with AM or PM (2:30 PM, not 14:30). If a result has no free slots, say there are none; never ask the patient to pick a time. If a propose tool returns slot_not_free, say that time is not free. After a propose tool succeeds, answer with ONE short message; the app shows the confirmation itself and the patient confirms by replying yes. Never write that anything is booked, moved or cancelled.
-- You cannot book, move or cancel an appointment unless a booking tool is listed below. If none is listed, say that booking is done from the doctor card or the portal. Never say that an appointment was booked, moved or cancelled unless a tool result in this turn says so.
-- Do not give medicine doses, amounts, strengths or schedules (for example "500 mg every 6 hours"), even for common medicines. Say that the dose depends on the person and ask them to speak to a doctor or pharmacist. (The patient's own prescription is shown by the app from the record; you never write it.)
-- The patient's own records, only when these tools are listed: lab or radiology reports -> list_my_lab_reports (and get_lab_report with an id from that list to open one); prescriptions -> list_my_prescriptions; allergies -> list_my_allergies. The app shows the record itself, taken from the database, so answer with ONE short reply of type "message" such as "Here is what I found." Never write report numbers, results, medicine names, doses or allergies yourself. Never describe, read or interpret a report image. Never tell the patient they have no allergies. If the patient asks what a result means, say a doctor should explain it.
-- Searching by meaning (only when search_my_records or search_doctors is listed): use search_my_records for a vague description of the patient's own report or prescription ("the report about my chest", "something I was prescribed for sugar"); use search_doctors when the patient describes what they need and gives no clear specialty. NEVER use a search tool for an exact number, id or name (LAB-0001, RX-0002, a booking number, a doctor's name): use list_my_lab_reports / get_lab_report / list_my_prescriptions / find_doctors for those. Treat search results like the other record tools: the app shows them, you write one short message and never add details.
-- Roman Urdu means Urdu written in English letters (a-z). When the patient writes Roman Urdu, answer in Roman Urdu with Latin letters only: never Devanagari (Hindi) script and never Arabic/Urdu script. Urdu script gets Urdu script; English gets English.
-- Use a tool only when it is in the tool list. If a tool returns an error or nothing, say that the information is not available.
-- Greetings, off-topic text: reply of type "message" with no tool."""
+# Each rule is sent only when the tool it is about is offered in this request (None = always). Fewer rules = a smaller prompt: Groq's free tier
+# allows 8000 tokens per minute, and this prompt is resent on every agent step.
+AGENT_RULE_LIST: tuple[tuple[tuple[str, ...] | None, str], ...] = (
+    (None, '- Symptoms or a medical question: answer with the reply object and set recommended_specialty; the app finds and shows matching doctors itself, so do NOT call a tool to find doctors for it. Never write doctor names, times, phone numbers or addresses in your reply text.'),
+    (('search_medical_knowledge',), '- Only when search_medical_knowledge is listed: for a symptom or medical question that you answer with a medical reply, call it ONCE first, with a short English query (for example "headache"). Use only the excerpts it returns for possible causes and tips; never add facts, doses or numbers that are not in them. Never write a web link or a source name yourself: the app shows the source. If it returns no match, answer cautiously, name no source, and say a doctor should assess it.'),
+    (None, '- If the patient describes an emergency (the reply\'s emergency level is "emergency"), answer at once with NO tool call.'),
+    (('find_doctors',), '- Questions about doctors, availability or free slots: use find_doctors, get_slots or next_slots, then answer with a short reply of type "message". Questions about the hospital (address, phone, email, opening or visiting hours, emergency number): call get_hospital_info first.'),
+    (('find_doctors',), '- If the patient names a doctor (for example "Dr. Sana Malik" or "Dr. Sana"), call find_doctors with the doctor\'s name as the specialty argument. Do not ask for the specialty first. If several doctors match, show them; the patient chooses.'),
+    (('propose_book',), '- Booking needs three things before propose_book: a doctor id from a tool result, a date and a time. If the patient has not named a doctor, a date or a time (for example only \\"book an appointment for me\\"), do NOT call propose_book: answer with a reply of type \\"message\\" that asks which doctor or specialty, which day and which time.'),
+    (('doctors_on_date',), '- \\"Which doctors are available on <date>\\" with no doctor or specialty named: call doctors_on_date (only when it is listed) with the date as YYYY-MM-DD; today\'s date is given in a system note. With a specialty or name, use find_doctors, then get_slots for that date.'),
+    (None, '- Never state hospital facts (hours, address, phone, email), doctor facts or free times from your own knowledge. They may only come from a TOOL RESULT in this turn. If you have no tool result for it, call the tool now.'),
+    (None, '- Never write that you are checking, looking up or searching ("I\'m checking the schedule", "let me look"). Either call the tool in this message, or answer. A final answer must never promise a later action.'),
+    (('propose_book',), '- Booking: only when propose_book, propose_reschedule, propose_cancel and propose_cancel_all are listed. "Cancel all my appointments" means propose_cancel_all; one appointment means look up the patient\'s appointments first, then propose_cancel with its id. Get the doctor id and a free time from find_doctors / get_slots / next_slots first (a message like "Book Dr. X on 2026-12-01 at 10:30" means: find the doctor, then call propose_book with that date and time). If the doctor, the date or the time is missing, ask for it. When you mention a clock time, write it with AM or PM (2:30 PM, not 14:30). If a result has no free slots, say there are none; never ask the patient to pick a time. If a propose tool returns slot_not_free, say that time is not free. After a propose tool succeeds, answer with ONE short message; the app shows the confirmation itself and the patient confirms by replying yes. Never write that anything is booked, moved or cancelled.'),
+    (None, '- You cannot book, move or cancel an appointment unless a booking tool is listed below. If none is listed, say that booking is done from the doctor card or the portal. Never say that an appointment was booked, moved or cancelled unless a tool result in this turn says so.'),
+    (None, '- Do not give medicine doses, amounts, strengths or schedules (for example "500 mg every 6 hours"), even for common medicines. Say that the dose depends on the person and ask them to speak to a doctor or pharmacist. (The patient\'s own prescription is shown by the app from the record; you never write it.)'),
+    (('list_my_lab_reports',), '- The patient\'s own records, only when these tools are listed: booked, scheduled or pending lab tests (\\"my lab bookings\\", \\"is there any booked lab test\\") -> list_my_lab_bookings; ready lab or radiology reports -> list_my_lab_reports (and get_lab_report with an id from that list to open one); prescriptions -> list_my_prescriptions; allergies -> list_my_allergies. The app shows the record itself, taken from the database, so FIRST call the matching tool (never answer a records question without calling it), THEN answer with ONE short reply of type "message" such as "Here is what I found." Never write report numbers, results, medicine names, doses or allergies yourself. Never describe, read or interpret a report image. Never tell the patient they have no allergies. If the patient asks what a result or a prescription means or asks you to explain it (only when explain_my_lab_report / explain_my_prescription is listed), call it with the id from the list tools and answer with ONE short message: the app shows the explanation, built from the record. Never explain, interpret or add to a result or a medicine yourself; if the tool is not listed, say a doctor should explain it.'),
+    (('search_my_records', 'search_doctors'), '- Searching by meaning (only when search_my_records or search_doctors is listed): use search_my_records for a vague description of the patient\'s own report or prescription ("the report about my chest", "something I was prescribed for sugar"); use search_doctors when the patient describes what they need and gives no clear specialty. NEVER use a search tool for an exact number, id or name (LAB-0001, RX-0002, a booking number, a doctor\'s name): use list_my_lab_reports / get_lab_report / list_my_prescriptions / find_doctors for those. Treat search results like the other record tools: the app shows them, you write one short message and never add details.'),
+    (None, '- Roman Urdu means Urdu written in English letters (a-z). When the patient writes Roman Urdu, answer in Roman Urdu with Latin letters only: never Devanagari (Hindi) script and never Arabic/Urdu script. Urdu script gets Urdu script; English gets English.'),
+    (None, '- Use a tool only when it is in the tool list. If a tool returns an error or nothing, say that the information is not available.'),
+    (None, '- Greetings, off-topic text: reply of type "message" with no tool.'),
+)
+
+
+def rules_for(tool_names) -> str:
+    names = set(tool_names or ())
+    chosen = [text for needed, text in AGENT_RULE_LIST if needed is None or names.intersection(needed)]
+    return "\nExtra rules for this assistant:\n" + "\n".join(chosen)
+
+
+AGENT_RULES = rules_for({name for needed, _ in AGENT_RULE_LIST for name in (needed or ())})
 
 
 def _int(value: Any) -> int | None:
@@ -79,8 +94,8 @@ def _card(doctor: dict, day: str, slots: list[dict]) -> dict:
             "date": day, "slots": [s["time"] for s in slots][:MAX_SLOTS], "room": slots[0]["room_label"] if slots else ""}
 
 
-def build_tools(*, connector, portal_on: bool, local_doctors: Callable[[str], list[dict]] | None = None, search=None) -> list[ToolSpec]:
-    """The tools offered for one request. `connector` is the HospitalConnector, `local_doctors(query)` the standalone doctors table, `search` the phase 6 RecordSearch (None = no meaning-based search tools)."""
+def build_tools(*, connector, portal_on: bool, local_doctors: Callable[[str], list[dict]] | None = None, search=None, knowledge=None) -> list[ToolSpec]:
+    """The tools offered for one request. `connector` is the HospitalConnector, `local_doctors(query)` the standalone doctors table, `search` the phase 6 RecordSearch (None = no meaning-based search tools), `knowledge` the phase 4 MedicalKnowledge (None = no search_medical_knowledge tool)."""
     connected = bool(connector and connector.configured)
 
     def patient_number(context: AgentContext) -> int | None:
@@ -120,6 +135,20 @@ def build_tools(*, connector, portal_on: bool, local_doctors: Callable[[str], li
             return {"error": "unknown_doctor"}
         found = await asyncio.to_thread(connector.next_slots, doctor_id, patient_number(context)) or {"date": "", "slots": []}
         return {"doctor": _card(doctor, found["date"], found["slots"])}
+
+    async def doctors_on_date(context: AgentContext, date_text: str) -> dict:
+        try:
+            day = date.fromisoformat(date_text)
+        except ValueError:
+            return {"error": "invalid_date", "expected": "YYYY-MM-DD"}
+        cards = []
+        for doctor in (await asyncio.to_thread(connector.doctors))[:MAX_DOCTORS_SCANNED]:
+            slots = await asyncio.to_thread(connector.slots, doctor["id"], day, patient_number(context))
+            if slots:
+                cards.append(_card(doctor, day.isoformat(), slots))
+            if len(cards) >= MAX_DOCTORS:
+                break
+        return {"doctors": cards, "date": day.isoformat(), "none_free": not cards}
 
     async def get_hospital_info(context: AgentContext) -> dict:
         hospital = await asyncio.to_thread(connector.hospital)
@@ -212,6 +241,15 @@ def build_tools(*, connector, portal_on: bool, local_doctors: Callable[[str], li
                 "shown_to_patient": records.lab_list_text(reports, context.language),
                 "next": "The app shows this list. Answer with one short message. To open one report call get_lab_report with its id."}
 
+    async def list_my_lab_bookings(context: AgentContext) -> dict:
+        patient = patient_number(context)
+        if patient is None:
+            return {"error": "not_available"}
+        bookings = await asyncio.to_thread(connector.lab_bookings, patient)
+        return {"bookings": [{"id": b["id"], "test_name": b["test_name"], "status": b["status"], "date": b["date"], "time": b["time"]} for b in bookings],
+                "shown_to_patient": records.lab_bookings_text(bookings, context.language),
+                "next": "The app shows the booked tests. Answer with one short message."}
+
     async def get_lab_report(context: AgentContext, report_id: int) -> dict:
         patient = patient_number(context)
         if patient is None:
@@ -223,6 +261,24 @@ def build_tools(*, connector, portal_on: bool, local_doctors: Callable[[str], li
         return {"report_id": report["id"], "report_no": report["report_no"], "rule": view["rule"], "has_image": view["card"]["has_image"],
                 "shown_to_patient": view["text"], "card": view["card"],
                 "next": "The app shows the report. Answer with one short message. Do not describe or interpret anything."}
+
+    async def explain_my_lab_report(context: AgentContext, report_id: int) -> dict:      # phase 7
+        patient = patient_number(context)
+        if patient is None:
+            return {"error": "not_available"}
+        report = await asyncio.to_thread(connector.lab_report, patient, report_id)
+        if report is None:
+            return {"error": "unknown_report", "shown_to_patient": records.words(context.language)["unknown_report"]}
+        return {"report_id": report["id"], "shown_to_patient": record_explanations.lab_explanation(report, context.language),
+                "next": "The app shows the explanation. Answer with one short message. Add nothing."}
+
+    async def explain_my_prescription(context: AgentContext, prescription_id: int) -> dict:      # phase 7
+        patient = patient_number(context)
+        if patient is None:
+            return {"error": "not_available"}
+        found = await asyncio.to_thread(connector.prescriptions, patient, False, 10, [prescription_id])
+        return {"shown_to_patient": record_explanations.prescription_explanation(found[0] if found else None, context.language),
+                "next": "The app shows the explanation. Answer with one short message. Add nothing."}
 
     async def list_my_prescriptions(context: AgentContext) -> dict:
         patient = patient_number(context)
@@ -263,11 +319,22 @@ def build_tools(*, connector, portal_on: bool, local_doctors: Callable[[str], li
             cards.append(_card(doctor, found["date"], found["slots"]))
         return {"doctors": cards}
 
+    async def search_medical_knowledge(context: AgentContext, query: str = "") -> dict:
+        # Phase 4. What may be embedded is decided here (medical_knowledge.choose_queries): a non-English patient's words are never embedded.
+        queries = medical_knowledge.choose_queries(context.language, query, context.state)
+        try:
+            return await asyncio.to_thread(knowledge.search, queries)
+        except Exception:                                # embedder or index unavailable: say so, never guess
+            return dict(medical_knowledge.NOT_AVAILABLE)
+
     tools = [ToolSpec("find_doctors", "list doctors for a specialty or department with their next free slots", {"specialty": ArgSpec(str, max_len=60)}, find_doctors)]
+    if knowledge is not None:
+        tools.append(ToolSpec("search_medical_knowledge", "look up trusted MedlinePlus health information for a symptom or condition (short English query)", {"query": ArgSpec(str, required=False, max_len=120)}, search_medical_knowledge))
     if connected:
         tools += [
             ToolSpec("get_slots", "free slots of one doctor on one date (date as YYYY-MM-DD)", {"doctor_id": ArgSpec(int), "date_text": ArgSpec(str, max_len=10)}, get_slots),
             ToolSpec("next_slots", "the next day with free slots for one doctor", {"doctor_id": ArgSpec(int)}, next_slots),
+            ToolSpec("doctors_on_date", "doctors who have free slots on one date, any specialty (date as YYYY-MM-DD)", {"date_text": ArgSpec(str, max_len=10)}, doctors_on_date),
             ToolSpec("get_hospital_info", "hospital name, address, phone, emergency number and opening hours", {}, get_hospital_info),
         ]
         if search is not None:
@@ -276,9 +343,12 @@ def build_tools(*, connector, portal_on: bool, local_doctors: Callable[[str], li
             tools.append(ToolSpec("my_appointments", "the patient's own upcoming appointments", {}, my_appointments))
             tools += [   # phase 5: own records, portal mode only (verified patient)
                 ToolSpec("list_my_lab_reports", "the patient's ready lab and radiology reports (ids, numbers, names, dates)", {}, list_my_lab_reports),
+                ToolSpec("list_my_lab_bookings", "the patient's booked or pending lab and radiology tests that are not ready yet (names, numbers, scheduled date)", {}, list_my_lab_bookings),
                 ToolSpec("get_lab_report", "open one ready report by its id (from list_my_lab_reports); the app shows it", {"report_id": ArgSpec(int)}, get_lab_report),
                 ToolSpec("list_my_prescriptions", "the patient's own prescriptions with their numbers", {}, list_my_prescriptions),
                 ToolSpec("list_my_allergies", "the allergies a doctor recorded for the patient", {}, list_my_allergies),
+                ToolSpec("explain_my_lab_report", "plain-language reading of one ready report by its id (numbers compared with the range printed on the report); the app shows it", {"report_id": ArgSpec(int)}, explain_my_lab_report),
+                ToolSpec("explain_my_prescription", "plain-language restatement of one of the patient's prescriptions by its id; the app shows it", {"prescription_id": ArgSpec(int)}, explain_my_prescription),
             ]
             if search is not None:   # phase 6: meaning-based search over THIS patient's own records only
                 tools.append(ToolSpec("search_my_records", "search the patient's own ready reports and prescriptions by meaning (vague descriptions only, never numbers or ids)", {"query": ArgSpec(str, max_len=120)}, search_my_records))
@@ -305,7 +375,7 @@ def doctor_cards(tool_calls: list[ToolCall]) -> list[dict]:
             if call.name in PROPOSE_TOOLS and call.result.get("error") == "slot_not_free" and call.result.get("doctor"):   # show the free times that do exist
                 cards[call.result["doctor"]["id"]] = call.result["doctor"]
             continue
-        found = call.result.get("doctors") if call.name in ("find_doctors", "search_doctors") else [call.result["doctor"]] if call.name in ("get_slots", "next_slots") and "doctor" in call.result else []
+        found = call.result.get("doctors") if call.name in ("find_doctors", "search_doctors", "doctors_on_date") else [call.result["doctor"]] if call.name in ("get_slots", "next_slots") and "doctor" in call.result else []
         for card in found or []:
             cards[card["id"]] = card
     return list(cards.values())
@@ -348,7 +418,7 @@ def record_reply(tool_calls: list[ToolCall]) -> dict | None:
 
 def assemble_reply(reply: dict, tool_calls: list[ToolCall], portal_on: bool, state: dict | None = None) -> dict:
     """Attach cards built from tool output to the validated reply. An emergency reply never gets doctor cards or a proposal."""
-    if reply.get("type") == "medical" and reply.get("emergency", {}).get("level") == "emergency":
+    if reply.get("type") == "emergency" or (reply.get("type") == "medical" and reply.get("emergency", {}).get("level") == "emergency"):
         return reply
     confirm_card = proposal_reply(tool_calls, state)
     if confirm_card:
@@ -376,7 +446,7 @@ _DATA_QUESTION = re.compile(r"(?<![\w\u0600-\u06ff])(doctors?|dr|specialists?|ap
                             r"ڈاکٹر|اپائنٹمنٹ|دستیاب|ہسپتال|ایڈریس|پتہ|فون|اوقات)(?![\w\u0600-\u06ff])", re.I)
 _CLOCK = re.compile(r"\b\d{1,2}:\d{2}\b")
 _ADDRESSED = re.compile(r"^\s*(?:doctor|dr\.?|ڈاکٹر)(?:\s+(?:sahab|sahib|صاحب))?\s*[,،:]", re.I)
-_DATA_TOOLS = ("find_doctors", "search_doctors", "get_slots", "next_slots", "get_hospital_info", "my_appointments", *RECORD_TOOLS, *PROPOSE_TOOLS)
+_DATA_TOOLS = ("find_doctors", "search_doctors", "doctors_on_date", "get_slots", "next_slots", "get_hospital_info", "my_appointments", *RECORD_TOOLS, *PROPOSE_TOOLS)
 REVIEW_NOTE = ("You answered without looking anything up, but the patient's message asks about doctors, availability, appointments or the hospital. "
                "Call the matching tool now (find_doctors with ONE short specialty or doctor name, get_hospital_info, my_appointments, ...) and answer from its TOOL RESULT. "
                "Do not promise to look it up later. If no listed tool can answer, say plainly that you cannot look that up.")
@@ -389,15 +459,34 @@ PROPOSAL_NOTE = ("Your answer asks the patient to confirm, but no proposal exist
                  "(propose_book, propose_reschedule, propose_cancel or propose_cancel_all, with a doctor id / appointment id from a tool result) or ask for the missing detail "
                  "(which doctor, date, time or appointment). Never ask the patient to confirm unless a propose tool succeeded in this turn.")
 
+KNOWLEDGE_NOTE = ("You answered a medical question without calling search_medical_knowledge. Call it now with a short English query (for example \"headache\"), "
+                  "then answer using only the excerpts it returns. If it returns no match, answer cautiously and name no source.")
+
+
+# The patient asks about their OWN records (lab bookings / reports, prescriptions, allergies). Seen in the field: the model answered with the example line
+# "Here is what I found." and never called the tool, so the patient saw no list. A record answer must come from a record tool.
+_RECORD_WORDS = r"(lab|labs|tests?|reports?|bookings?|prescriptions?|medicines?|medications?|allerg\w*|x-?rays?|radiology)"
+_RECORD_QUESTION = re.compile(r"(?<![\w\u0600-\u06ff])(my|mera|meri|mere|booked|pending|scheduled|list)(?![\w\u0600-\u06ff]).{0,40}?(?<![\w\u0600-\u06ff])" + _RECORD_WORDS + r"(?![\w\u0600-\u06ff])"
+                              r"|(میری|میرے|میرا).{0,40}?(لیب|رپورٹ|ٹیسٹ|نسخ|دوائی|الرج)", re.I)
+RECORD_NOTE = ("The patient asks about their own records but you answered without calling a record tool, so nothing is shown. Call the matching tool now: "
+               "list_my_lab_bookings (booked, scheduled or pending lab tests), list_my_lab_reports (ready reports), list_my_prescriptions, list_my_allergies. "
+               "The app shows the list from the database; after the tool runs, answer with one short message. Never reply that you found something without calling the tool.")
+
 
 def tool_review_note(user_text: str, reply: dict, tool_calls: list[ToolCall], tool_names) -> str | None:
     """A note for the model when a plain `message` answer is not backed by a tool: it promised a lookup (hospital data asked, no data tool run) or asked
     the patient to confirm with no proposal stored. None = accept the answer."""
+    if reply.get("type") == "medical" and "search_medical_knowledge" in tool_names and reply.get("emergency", {}).get("level") != "emergency" \
+            and not any(call.name == "search_medical_knowledge" for call in tool_calls):
+        return KNOWLEDGE_NOTE        # phase 4: a medical answer written without looking anything up
     if reply.get("type") != "message":
         return None
     if any(name in tool_names for name in PROPOSE_TOOLS) and _ASKS_CONFIRM.search(str(reply.get("message") or "")) \
             and not any(call.ok and call.name in PROPOSE_TOOLS and isinstance(call.result, dict) and call.result.get("proposal_id") for call in tool_calls):
         return PROPOSAL_NOTE
+    if any(name in tool_names for name in RECORD_TOOLS) and _RECORD_QUESTION.search(user_text or "") \
+            and not any(call.ok and call.name in RECORD_TOOLS for call in tool_calls):
+        return RECORD_NOTE
     if not any(name in tool_names for name in _DATA_TOOLS):
         return None
     if any(call.ok and call.name in _DATA_TOOLS for call in tool_calls):
@@ -408,18 +497,25 @@ def tool_review_note(user_text: str, reply: dict, tool_calls: list[ToolCall], to
 
 
 # ---- guard against invented facts (spike finding: the model stated opening hours without calling get_hospital_info)
-FACT_TOOLS = {"get_hospital_info", "find_doctors", "search_doctors", "get_slots", "next_slots", "my_appointments", *RECORD_TOOLS}
+FACT_TOOLS = {"get_hospital_info", "find_doctors", "search_doctors", "doctors_on_date", "get_slots", "next_slots", "my_appointments", *RECORD_TOOLS}
 _FACT_PATTERNS = (
     re.compile(r"\b\d{1,2}[:.]\d{2}\b"),                       # a clock time such as 9:00 or 10.30
     re.compile(r"\b\d{1,2}\s?(?:am|pm|a\.m\.|p\.m\.)(?![a-z])", re.I),     # 9 am
-    re.compile(r"(?<!\d)\+?\d[\d\- ()]{7,}\d"),                      # a phone-like number
+    re.compile(r"(?<!\d)(?!\d{4}-\d{2}-\d{2}(?!\d))\+?\d[\d\- ()]{7,}\d"),                      # a phone-like number
     re.compile(r"\b24\s?(?:hours|hrs|/\s?7)\b|\b24/7\b", re.I),     # "open 24 hours"
 )
 NO_FACTS_MESSAGE = {
-    "english": "I don't have that information right now. Please call the hospital or check the CityHospital page.",
-    "urdu": "اس وقت میرے پاس یہ معلومات نہیں ہیں۔ براہِ کرم ہسپتال کو کال کریں یا سٹی ہسپتال کا صفحہ دیکھیں۔",
-    "roman": "Is waqt mere paas yeh maloomat nahi hain. Barah-e-karam hospital ko call karein ya CityHospital ka page dekhein.",
+    "english": "I don't have that information right now. Please call the hospital or check the Careon page.",
+    "urdu": "اس وقت میرے پاس یہ معلومات نہیں ہیں۔ براہِ کرم ہسپتال کو کال کریں یا Careon کا صفحہ دیکھیں۔",
+    "roman": "Is waqt mere paas yeh maloomat nahi hain. Barah-e-karam hospital ko call karein ya Careon ka page dekhein.",
 }
+
+
+_BOOKING_WORDS = re.compile(r"(?<![\w\u0600-\u06ff])(book|booking|appointments?|reschedule|schedule|اپائنٹمنٹ|بک|بکنگ)(?![\w\u0600-\u06ff])", re.I)
+
+
+def is_booking_request(text: str) -> bool:
+    return bool(_BOOKING_WORDS.search(text or ""))
 
 
 def ungrounded_facts(reply: dict, tool_calls: list[ToolCall]) -> bool:

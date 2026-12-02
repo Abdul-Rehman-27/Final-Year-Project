@@ -321,3 +321,13 @@ def test_chat_hours_from_the_tool_are_allowed(chat):
     _, send = chat
     reply, _ = send("What are your opening hours?", tool_out("get_hospital_info"), final_out({"type": "message", "message": "We are open 24 hours."}))
     assert reply["structured"]["type"] == "hospital"
+
+
+# ---------------------------------------------------------------- doctors_on_date (which doctor is available on <date>, no specialty named)
+def test_doctors_on_date_lists_doctors_with_free_slots_and_rejects_a_bad_date(world):
+    tool = tool_map(world)["doctors_on_date"]
+    found = run(tool.run(context(world), date_text=MONDAY))
+    assert found["date"] == MONDAY and all(card["slots"] and card["date"] == MONDAY for card in found["doctors"])
+    assert run(tool.run(context(world), date_text="december 5"))["error"] == "invalid_date"
+    assert "doctors_on_date" not in {t.name for t in tools.build_tools(connector=HospitalConnector(""), portal_on=False)}
+

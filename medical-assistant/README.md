@@ -7,6 +7,20 @@ A standalone React and FastAPI application with two workflows:
 
 The backend uses GroqCloud with the `openai/gpt-oss-120b` model. If Groq reports a token/context limit or returns a response cut off by the token limit, it tries the configured Ollama model. Ollama must be installed and running locally to use this fallback. The model status is shown in the interface and at the health endpoint.
 
+### Groq token limits (free tier)
+
+Every Groq model on the free tier allows 8,000 tokens per minute, and a single request (prompt **plus** `max_completion_tokens`) larger than that is refused with HTTP 413. The backend keeps every chat turn inside that limit (`app/token_budget.py`, `app/llm.py`):
+
+- Each request is fitted under `GROQ_TPM_LIMIT - GROQ_TOKEN_MARGIN` (8000 - 500). If it is too big, the oldest chat turns go first, then tool results, then extra notes, and only last the start and end of the patient's newest message are kept.
+- Groq's `x-ratelimit-*` response headers are remembered per model. A request that would not fit the current minute waits for the window to refill (up to 20 s) or goes straight to the next model in `GROQ_FALLBACK_MODELS`.
+- A 413 shrinks the request and resends it once or twice; it is never resent at the same size.
+- A patient message longer than `LONG_MESSAGE_TOKENS` (default 500) is condensed once by the model (in chunks for very long text) before the agent runs. The original message is stored and shown unchanged, and the emergency word lists still read all of it.
+- Only the last `CHAT_HISTORY_MESSAGES` (default 6) chat messages are sent, each cut to 700 characters.
+- A symptom assessment is one model call with no tools: the server attaches the doctors for the recommended specialty and any MedlinePlus evidence itself.
+- If every Groq model is still over its limit, the patient is told to resend in about a minute instead of "model unavailable".
+
+Messages up to 12,000 characters are accepted.
+
 ## Requirements
 
 - Python 3.11 or newer

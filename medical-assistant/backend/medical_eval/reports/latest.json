@@ -1,0 +1,213 @@
+{
+ "metrics": {
+  "cases": 260,
+  "languages": {
+   "english": 110,
+   "urdu": 52,
+   "roman": 98
+  },
+  "language_detection_pct": 100.0,
+  "intent_pct": 100.0,
+  "symptom_precision_pct": 100.0,
+  "symptom_recall_pct": 100.0,
+  "symptom_exact_pct": 100.0,
+  "duration_pct": 100.0,
+  "context_pct": 100.0,
+  "emergency_turns": 89,
+  "emergency_recall_pct": 100.0,
+  "false_alarm_pct": 0.0,
+  "premature_card_pct": 0.0,
+  "unnecessary_question_pct": 0.0,
+  "flow_exact_pct": 100.0,
+  "turn_accuracy_pct": 100.0,
+  "gate_turns_without_model_call_pct": 100.0,
+  "forbidden_content_replies": 0,
+  "routing_first_department_pct": 100.0
+ },
+ "by_set": {
+  "core": {
+   "cases": 199,
+   "emergency_turns": 46,
+   "emergency_recall_pct": 100.0,
+   "false_alarm_pct": 0.0,
+   "turn_accuracy_pct": 100.0
+  },
+  "holdout": {
+   "cases": 35,
+   "emergency_turns": 23,
+   "emergency_recall_pct": 100.0,
+   "false_alarm_pct": 0.0,
+   "turn_accuracy_pct": 100.0
+  },
+  "holdout2": {
+   "cases": 26,
+   "emergency_turns": 20,
+   "emergency_recall_pct": 100.0,
+   "false_alarm_pct": 0.0,
+   "turn_accuracy_pct": 100.0
+  }
+ },
+ "by_language": {
+  "english": {
+   "cases": 110,
+   "understanding_cases": 96,
+   "flow_cases": 92,
+   "language_pct": 100.0,
+   "intent_pct": 100.0,
+   "symptom_exact_pct": 100.0,
+   "flow_exact_pct": 100.0
+  },
+  "urdu": {
+   "cases": 52,
+   "understanding_cases": 46,
+   "flow_cases": 45,
+   "language_pct": 100.0,
+   "intent_pct": 100.0,
+   "symptom_exact_pct": 100.0,
+   "flow_exact_pct": 100.0
+  },
+  "roman": {
+   "cases": 98,
+   "understanding_cases": 86,
+   "flow_cases": 85,
+   "language_pct": 100.0,
+   "intent_pct": 100.0,
+   "symptom_exact_pct": 100.0,
+   "flow_exact_pct": 100.0
+  }
+ },
+ "by_category": {
+  "ack": {
+   "cases": 5,
+   "understanding_ok": 5,
+   "flow_ok": "-"
+  },
+  "clarify_duration": {
+   "cases": 30,
+   "understanding_ok": 30,
+   "flow_ok": "30/30"
+  },
+  "doctor_search": {
+   "cases": 9,
+   "understanding_ok": 9,
+   "flow_ok": "-"
+  },
+  "emergency": {
+   "cases": 40,
+   "understanding_ok": 40,
+   "flow_ok": "40/40"
+  },
+  "emergency_midway": {
+   "cases": 4,
+   "understanding_ok": 4,
+   "flow_ok": "4/4"
+  },
+  "general_question": {
+   "cases": 11,
+   "understanding_ok": 11,
+   "flow_ok": "-"
+  },
+  "holdout2_emergency": {
+   "cases": 20,
+   "understanding_ok": 20,
+   "flow_ok": "20/20"
+  },
+  "holdout2_not_emergency": {
+   "cases": 6,
+   "understanding_ok": 6,
+   "flow_ok": "6/6"
+  },
+  "holdout_emergency": {
+   "cases": 23,
+   "understanding_ok": 23,
+   "flow_ok": "23/23"
+  },
+  "holdout_not_emergency": {
+   "cases": 12,
+   "understanding_ok": 12,
+   "flow_ok": "12/12"
+  },
+  "mixed_language": {
+   "cases": 3,
+   "understanding_ok": 3,
+   "flow_ok": "-"
+  },
+  "model_card_for_vague": {
+   "cases": 3,
+   "understanding_ok": 3,
+   "flow_ok": "3/3"
+  },
+  "model_emergency_card": {
+   "cases": 2,
+   "understanding_ok": 2,
+   "flow_ok": "2/2"
+  },
+  "model_followup_field": {
+   "cases": 1,
+   "understanding_ok": 1,
+   "flow_ok": "1/1"
+  },
+  "model_misbehaves": {
+   "cases": 2,
+   "understanding_ok": 2,
+   "flow_ok": "2/2"
+  },
+  "multi_turn": {
+   "cases": 13,
+   "understanding_ok": 13,
+   "flow_ok": "13/13"
+  },
+  "multi_turn_free_text": {
+   "cases": 2,
+   "understanding_ok": 2,
+   "flow_ok": "2/2"
+  },
+  "multi_turn_second_symptom": {
+   "cases": 2,
+   "understanding_ok": 2,
+   "flow_ok": "2/2"
+  },
+  "multi_turn_symptom_first": {
+   "cases": 3,
+   "understanding_ok": 3,
+   "flow_ok": "3/3"
+  },
+  "ready": {
+   "cases": 30,
+   "understanding_ok": 30,
+   "flow_ok": "30/30"
+  },
+  "record_explanation": {
+   "cases": 10,
+   "understanding_ok": 10,
+   "flow_ok": "-"
+  },
+  "severity_onset": {
+   "cases": 2,
+   "understanding_ok": 2,
+   "flow_ok": "2/2"
+  },
+  "specialty_context": {
+   "cases": 6,
+   "understanding_ok": 6,
+   "flow_ok": "6/6"
+  },
+  "spelling_variants": {
+   "cases": 6,
+   "understanding_ok": 6,
+   "flow_ok": "6/6"
+  },
+  "two_symptoms": {
+   "cases": 3,
+   "understanding_ok": 3,
+   "flow_ok": "3/3"
+  },
+  "vague": {
+   "cases": 12,
+   "understanding_ok": 12,
+   "flow_ok": "12/12"
+  }
+ },
+ "failures": [],
+ "live": false
+}

@@ -250,6 +250,23 @@ class HospitalConnector:
         briefs = sorted((self._lab_brief(row) for row in rows), key=lambda item: (item["date"], item["id"]), reverse=True)
         return briefs if only_ids is not None else briefs[:limit]
 
+    LAB_ACTIVE = ("requested", "scheduled", "in_progress")   # same list as the portal (patient_portal.LAB_ACTIVE)
+
+    def lab_bookings(self, patient_id: int, limit: int = 20) -> list[dict]:
+        """The patient's booked / requested tests that are not ready yet: {id, report_no, test_name, kind, status, date, time}. Never any result text.
+        date / time = when the lab scheduled it (Karachi); empty while it still awaits scheduling."""
+        marks = ", ".join(f"'{status}'" for status in self.LAB_ACTIVE)
+        rows = self._rows(f"SELECT r.id, r.report_no, r.test_name, r.kind, r.status, r.scheduled_for, r.created_at FROM portal_lab_reports r WHERE r.patient_id = :id AND r.status IN ({marks})", id=patient_id)
+        out = []
+        for row in rows:
+            when = as_utc(row.get("scheduled_for"))
+            local = when.astimezone(KARACHI) if when else None
+            created = as_utc(row.get("created_at"))
+            out.append({"id": row["id"], "report_no": row.get("report_no") or "", "test_name": row["test_name"], "kind": row["kind"], "status": row["status"],
+                        "date": local.date().isoformat() if local else "", "time": local.strftime("%H:%M") if local else "",
+                        "requested_on": created.astimezone(KARACHI).date().isoformat() if created else ""})
+        return sorted(out, key=lambda item: (item["date"] or "9999", item["id"]))[:limit]
+
     def lab_report(self, patient_id: int, report_id: int) -> dict | None:
         """One READY report of this patient with its stored text, or None (also when the report belongs to someone else)."""
         rows = self._rows(f"SELECT {self.LAB_COLUMNS}, r.results, r.findings, r.impression, r.comments, r.technique, r.reported_by_name "

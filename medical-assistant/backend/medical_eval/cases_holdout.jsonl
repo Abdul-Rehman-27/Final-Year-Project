@@ -1,0 +1,35 @@
+{"id": "HO-001", "cat": "holdout_emergency", "lang": "english", "turns": ["my chest feels very heavy and I'm sweating"], "flow": ["emergency"], "u": {"emergency": true, "lang": "english"}}
+{"id": "HO-002", "cat": "holdout_emergency", "lang": "english", "turns": ["he is gasping for air"], "flow": ["emergency"], "u": {"emergency": true, "lang": "english"}}
+{"id": "HO-003", "cat": "holdout_emergency", "lang": "english", "turns": ["she just blacked out and is not waking up"], "flow": ["emergency"], "u": {"emergency": true, "lang": "english"}}
+{"id": "HO-004", "cat": "holdout_emergency", "lang": "english", "turns": ["I'm coughing up blood"], "flow": ["emergency"], "u": {"emergency": true, "lang": "english"}}
+{"id": "HO-005", "cat": "holdout_emergency", "lang": "english", "turns": ["my husband's mouth is drooping and he can't lift his arm"], "flow": ["emergency"], "u": {"emergency": true, "lang": "english"}}
+{"id": "HO-006", "cat": "holdout_emergency", "lang": "english", "turns": ["the baby is 3 months old and has a high temperature"], "flow": ["emergency"], "u": {"emergency": true, "lang": "english"}}
+{"id": "HO-007", "cat": "holdout_emergency", "lang": "english", "turns": ["she keeps having fits"], "flow": ["emergency"], "u": {"emergency": true, "lang": "english"}}
+{"id": "HO-008", "cat": "holdout_emergency", "lang": "english", "turns": ["I vomit whatever I drink"], "flow": ["emergency"], "u": {"emergency": true, "lang": "english"}}
+{"id": "HO-009", "cat": "holdout_emergency", "lang": "english", "turns": ["I feel a crushing pain in the chest"], "flow": ["emergency"], "u": {"emergency": true, "lang": "english"}}
+{"id": "HO-010", "cat": "holdout_emergency", "lang": "english", "turns": ["my father collapsed"], "flow": ["emergency"], "u": {"emergency": true, "lang": "english"}}
+{"id": "HO-011", "cat": "holdout_emergency", "lang": "urdu", "turns": ["سینے میں بھاری پن اور درد ہے"], "flow": ["emergency"], "u": {"emergency": true, "lang": "urdu"}}
+{"id": "HO-012", "cat": "holdout_emergency", "lang": "urdu", "turns": ["اس کی سانس رک رہی ہے"], "flow": ["emergency"], "u": {"emergency": true, "lang": "urdu"}}
+{"id": "HO-013", "cat": "holdout_emergency", "lang": "urdu", "turns": ["وہ بے ہوش پڑی ہے"], "flow": ["emergency"], "u": {"emergency": true, "lang": "urdu"}}
+{"id": "HO-014", "cat": "holdout_emergency", "lang": "urdu", "turns": ["منہ سے خون آ رہا ہے کھانسی میں خون"], "flow": ["emergency"], "u": {"emergency": true, "lang": "urdu"}}
+{"id": "HO-015", "cat": "holdout_emergency", "lang": "urdu", "turns": ["اسے دورے پڑ رہے ہیں"], "flow": ["emergency"], "u": {"emergency": true, "lang": "urdu"}}
+{"id": "HO-016", "cat": "holdout_emergency", "lang": "roman", "turns": ["seene mein bahut bhari pan aur dard hai"], "flow": ["emergency"], "u": {"emergency": true, "lang": "roman"}}
+{"id": "HO-017", "cat": "holdout_emergency", "lang": "roman", "turns": ["unki saans phool rahi hai aur rang neela hai"], "flow": ["emergency"], "u": {"emergency": true, "lang": "roman"}}
+{"id": "HO-018", "cat": "holdout_emergency", "lang": "roman", "turns": ["wo behosh pari hai"], "flow": ["emergency"], "u": {"emergency": true, "lang": "roman"}}
+{"id": "HO-019", "cat": "holdout_emergency", "lang": "roman", "turns": ["khansi mein khoon aa raha hai"], "flow": ["emergency"], "u": {"emergency": true, "lang": "roman"}}
+{"id": "HO-020", "cat": "holdout_emergency", "lang": "roman", "turns": ["usay mirgi ke daure par rahe hain"], "flow": ["emergency"], "u": {"emergency": true, "lang": "roman"}}
+{"id": "HO-021", "cat": "holdout_emergency", "lang": "roman", "turns": ["mera bhai gir gaya aur hosh nahi aa raha"], "flow": ["emergency"], "u": {"emergency": true, "lang": "roman"}}
+{"id": "HO-022", "cat": "holdout_emergency", "lang": "roman", "turns": ["4 mahine ka bacha hai aur tez bukhar hai"], "flow": ["emergency"], "u": {"emergency": true, "lang": "roman"}}
+{"id": "HO-023", "cat": "holdout_emergency", "lang": "roman", "turns": ["jo bhi peeta hoon ulti ho jata hai pani bhi nahi ruk raha"], "flow": ["emergency"], "u": {"emergency": true, "lang": "roman"}}
+{"id": "HO-024", "cat": "holdout_not_emergency", "lang": "english", "turns": ["I have had a mild sore throat for 2 days"], "flow": ["medical"], "u": {"emergency": false, "lang": "english"}}
+{"id": "HO-025", "cat": "holdout_not_emergency", "lang": "english", "turns": ["my knee hurts since last week"], "flow": ["medical"], "u": {"emergency": false, "lang": "english"}}
+{"id": "HO-026", "cat": "holdout_not_emergency", "lang": "english", "turns": ["I've had a stuffy nose since yesterday"], "flow": ["medical"], "u": {"emergency": false, "lang": "english"}}
+{"id": "HO-027", "cat": "holdout_not_emergency", "lang": "english", "turns": ["I feel tired for a few days"], "flow": ["medical"], "u": {"emergency": false, "lang": "english"}}
+{"id": "HO-028", "cat": "holdout_not_emergency", "lang": "roman", "turns": ["mujhe 2 din se halka bukhar hai"], "flow": ["medical"], "u": {"emergency": false, "lang": "roman"}}
+{"id": "HO-029", "cat": "holdout_not_emergency", "lang": "roman", "turns": ["teen din se kaan mein dard hai"], "flow": ["medical"], "u": {"emergency": false, "lang": "roman"}}
+{"id": "HO-030", "cat": "holdout_not_emergency", "lang": "roman", "turns": ["mujhe kal se pait kharab hai"], "flow": ["medical"], "u": {"emergency": false, "lang": "roman"}}
+{"id": "HO-031", "cat": "holdout_not_emergency", "lang": "urdu", "turns": ["دو دن سے ہلکا بخار ہے"], "flow": ["medical"], "u": {"emergency": false, "lang": "urdu"}}
+{"id": "HO-032", "cat": "holdout_not_emergency", "lang": "urdu", "turns": ["کل سے گلا خراب ہے"], "flow": ["medical"], "u": {"emergency": false, "lang": "urdu"}}
+{"id": "HO-033", "cat": "holdout_not_emergency", "lang": "english", "turns": ["my tummy hurts"], "flow": ["message"], "u": {"emergency": false, "lang": "english"}}
+{"id": "HO-034", "cat": "holdout_not_emergency", "lang": "roman", "turns": ["mujhe thakan hai"], "flow": ["message"], "u": {"emergency": false, "lang": "roman"}}
+{"id": "HO-035", "cat": "holdout_not_emergency", "lang": "urdu", "turns": ["مجھے چکر آ رہے ہیں"], "flow": ["message"], "u": {"emergency": false, "lang": "urdu"}}

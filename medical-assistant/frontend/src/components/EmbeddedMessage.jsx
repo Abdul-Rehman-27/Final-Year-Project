@@ -1,5 +1,5 @@
 import StructuredReply from "../StructuredReply";
-import ClarifyChip from "./ClarifyChip";
+import EmergencyNotice from "./EmergencyNotice";
 import { AppointmentCard, AppointmentPick, CancelAllCard, CancelledList, DoctorCards, HospitalCard } from "./DoctorCards";
 import { dictionaryFor, useT } from "../lib/i18n";
 import { PlusIcon } from "./Icons";
@@ -12,7 +12,7 @@ export function AssistantAvatar() {
   return <span aria-hidden="true" className="mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-700 text-white"><PlusIcon width={18} height={18} strokeWidth={3} /></span>;
 }
 
-export default function EmbeddedMessage({ t: pageT, message, contact, canReply, replyActive, onReplyPick, onBook, busy }) {
+export default function EmbeddedMessage({ t: pageT, message, contact, canReply, onBook, busy }) {
   const replyT = useT(dictionaryFor(message.language));
   const t = message.role === "user" ? pageT : replyT;      // cards speak the language of the reply; the page chrome stays English
   const isPatient = message.role === "user";
@@ -41,18 +41,21 @@ export default function EmbeddedMessage({ t: pageT, message, contact, canReply, 
   else if (structured?.type === "appointment_list" && Array.isArray(structured.appointments)) card = <CancelledList t={t} heading={heading} appointments={structured.appointments} />;
   const working = structured?.type === "portal_action";
 
-  const question = medical ? structured.follow_up_question : "";
+  // Plan phase 8: type "message" is an ordinary bubble (no card, no chip); the medical card only for type "medical"; emergencies look different.
+  // A follow-up question is never read from a medical card: older saved replies may still carry follow_up_question, and it is simply ignored.
+  const emergency = !isPatient && structured?.type === "emergency";
   return (
     <div className="flex w-full items-start gap-3 self-start">
       <AssistantAvatar />
       <div className={`min-w-0 flex-1 rounded-3xl rounded-ss-lg border border-line bg-white p-5 text-ink shadow-[0_1px_2px_rgba(15,42,39,0.04)] ${working ? "animate-pulse" : ""}`}>
-        {card ? card : medical
+        {card ? card : emergency
+          ? <EmergencyNotice message={structured.message} reason={structured.emergency?.reason} language={message.language} contact={contact} />
+          : medical
           ? <div className="space-y-4">
-              <StructuredReply data={structured} language={message.language} contact={contact} bare hideFollowUp />
+              <StructuredReply data={structured} language={message.language} contact={contact} bare />
               {Array.isArray(structured.doctors) && structured.doctors.length > 0 && <DoctorCards t={t} doctors={structured.doctors} bookingEnabled={Boolean(structured.booking_enabled)} busy={busy} onBook={onBook} />}
             </div>
           : <div dir="auto" className={`whitespace-pre-wrap break-words text-[16px] leading-7 ${hasUrdu(text) ? "font-urdu leading-9" : ""}`}>{text}</div>}
-        {question && <ClarifyChip t={t} question={question} active={replyActive} onPick={canReply ? () => onReplyPick(question) : undefined} />}
       </div>
     </div>
   );

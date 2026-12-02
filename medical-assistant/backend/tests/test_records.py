@@ -263,3 +263,19 @@ def test_rules_tell_the_model_not_to_write_or_describe_records():
     rules = tools.AGENT_RULES
     assert "list_my_lab_reports" in rules and "Never describe, read or interpret a report image" in rules and "Never tell the patient they have no allergies" in rules
     assert "Do not give medicine doses" in rules
+
+
+# ---------------------------------------------------------------- booked / pending tests (portal "Lab reports" page shows them; the chat said "no reports")
+def test_lab_bookings_are_own_pending_only_and_carry_no_result_text(world):
+    rows = world["connector"].lab_bookings(PATIENT)
+    assert [r["test_name"] for r in rows] == ["Lipid profile"]           # id 4 is 'requested'; ready reports and other patients' tests are not listed
+    assert set(rows[0]) == {"id", "report_no", "test_name", "kind", "status", "date", "time", "requested_on"}
+    assert world["connector"].lab_bookings(12345) == []
+
+
+def test_list_my_lab_bookings_tool_shows_server_text_in_each_language(world):
+    out = run(tool_map(world)["list_my_lab_bookings"])
+    assert "Lipid profile" in out["shown_to_patient"] and "awaiting scheduling" in out["shown_to_patient"]
+    assert "list_my_lab_bookings" in tools.RECORD_TOOLS and "list_my_lab_bookings" not in tool_map(world, portal_on=False)
+    for language in ("english", "urdu", "roman"):
+        assert records.lab_bookings_text([], language) and records.lab_bookings_text(world["connector"].lab_bookings(PATIENT), language)

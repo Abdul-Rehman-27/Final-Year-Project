@@ -579,3 +579,19 @@ def test_qwen_output_is_capped_for_the_free_plan():
     from app import llm
     assert llm.output_cap("qwen/qwen3.8-27b", 2000) == 800 and llm.output_cap("qwen/qwen3.8-27b", 300) == 300
     assert llm.output_cap("openai/gpt-oss-120b", 2000) == 2000
+
+
+def test_invalid_arguments_tell_the_model_what_is_missing_and_not_to_repeat_the_call():
+    tool = make_tool("propose_book", {"doctor_id": ArgSpec(int), "date_text": ArgSpec(str), "time_text": ArgSpec(str)})
+    chat = Script([tool_call("propose_book"), FINAL])
+    result = go(chat, [tool])
+    payload = json.loads(chat.calls[1]["messages"][-1]["content"].split(": ", 1)[1])
+    assert payload["error"] == "invalid_arguments" and payload["required_arguments"] == ["doctor_id", "date_text", "time_text"] and "hint" in payload
+    assert result.invalid_tools == ["propose_book"]
+
+
+def test_a_tool_request_on_the_last_step_is_retried_with_the_answer_note_not_the_tool_note():
+    chat = Script([tool_call("find_doctors", specialty="a")] * 10)
+    go(chat, [make_tool()], max_steps=2)
+    assert chat.calls[-1]["messages"][-2]["content"] == agent.FINAL_ONLY_NOTE
+    assert all(m["content"] != agent.RETRY_NOTE for call in chat.calls for m in call["messages"])

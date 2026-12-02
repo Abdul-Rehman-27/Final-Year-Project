@@ -112,3 +112,32 @@ Separate from the knowledge-base index. After `python -m app.rag.index` has down
 
 - The stand-in embedder (`tests/rag_test_embedder.py`) is spelling-based, not a language model. The retriever refuses it when pytest is not running, and an index built with it carries a different model name, so it is never mistaken for a real-model index.
 - This is triage guidance retrieval, not diagnosis. Emergency handling is unchanged.
+
+## MedlinePlus knowledge index (phase 3)
+
+A second, separate collection (`medlineplus_topics`) holds the English MedlinePlus health topics. It is **not connected to the chat flow yet** (phase 4). Nothing above changes: `kb_conditions`, `patient_records` and `doctor_directory` are never read or written by it.
+
+```bash
+# from medical-assistant/backend, after the model is installed (see Setup above)
+python -m app.rag.medlineplus_ingest --dry-run     # parse + chunk + report, no model, no ChromaDB
+python -m app.rag.medlineplus_ingest               # embed with multilingual-e5-small, store, write the report, probe five queries
+python -m app.rag.medlineplus_ingest --probe-only --query "high blood pressure"
+pytest tests/test_medlineplus.py tests/test_medlineplus_real_model.py -v -rs
+```
+
+The XML goes in `app/rag/source_documents/medlineplus/` (newest `mplus_topics_*.xml` is used). Re-running is safe: chunk ids are `mplus:<topic id>:<n>`, writes are upserts, unchanged chunks are not re-embedded, vanished chunks are deleted, and a model change rebuilds the collection. Reports go to `backend/data/ingestion_reports/`. Source terms and attribution: `app/rag/source_documents/medlineplus/SOURCE_AND_ATTRIBUTION.md`.
+
+
+## Phase 4: `search_medical_knowledge` (optional, off by default)
+
+Needs the phase 3 index (`python -m app.rag.medlineplus_ingest`). Switch it on in `medical-assistant/.env`:
+
+```
+MEDICAL_KB_ENABLED=true
+# optional, provisional until phase 5 calibration:
+# MEDICAL_KB_MIN_SIMILARITY=0.88
+# MEDICAL_KB_MAX_TOPICS=2
+# MEDICAL_KB_CHUNKS_PER_TOPIC=2
+# MEDICAL_KB_MAX_CHARS=3200
+```
+If chromadb, the model or the index is missing the tool is simply not offered and the chat works as before. Non-English patient text is never embedded: the server queries with the English symptom names found by `query_understanding`.

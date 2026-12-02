@@ -8,7 +8,7 @@ class CreateConversation(BaseModel):
 
 
 class SendMessage(BaseModel):
-    message: str = Field(min_length=1, max_length=5000)
+    message: str = Field(min_length=1, max_length=12000)   # long messages are condensed by the assistant before the model sees them
     # NEW: the assistant message the patient is replying to (optional).
     reply_to: str | None = Field(default=None, max_length=300)
 

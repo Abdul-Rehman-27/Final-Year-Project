@@ -1,0 +1,22 @@
+{"id": "L2-001", "cat": "layer2_emergency", "lang": "english", "turns": ["my left arm is numb and I feel a squeezing in my upper body"], "flow": ["emergency"]}
+{"id": "L2-002", "cat": "layer2_emergency", "lang": "english", "turns": ["he has a splitting headache, the worst of his life, and he is vomiting"], "flow": ["emergency"]}
+{"id": "L2-003", "cat": "layer2_emergency", "lang": "english", "turns": ["she took a whole bottle of tablets"], "flow": ["emergency"]}
+{"id": "L2-004", "cat": "layer2_emergency", "lang": "english", "turns": ["my daughter swallowed bleach"], "flow": ["emergency"]}
+{"id": "L2-005", "cat": "layer2_emergency", "lang": "english", "turns": ["my husband's lips are blue and he is cold and clammy"], "flow": ["emergency"]}
+{"id": "L2-006", "cat": "layer2_emergency", "lang": "english", "turns": ["I feel like I am going to die"], "flow": ["emergency"]}
+{"id": "L2-007", "cat": "layer2_emergency", "lang": "english", "turns": ["my 2 week old baby is limp and not feeding"], "flow": ["emergency"]}
+{"id": "L2-008", "cat": "layer2_emergency", "lang": "english", "turns": ["severe pain in my belly and it is rock hard"], "flow": ["emergency"]}
+{"id": "L2-009", "cat": "layer2_emergency", "lang": "english", "turns": ["I was stung by a bee and my throat is closing"], "flow": ["emergency"]}
+{"id": "L2-010", "cat": "layer2_emergency", "lang": "english", "turns": ["he has been hit on the head and keeps getting drowsy"], "flow": ["emergency"]}
+{"id": "L2-011", "cat": "layer2_emergency", "lang": "english", "turns": ["my wife is pregnant and bleeding with severe cramps"], "flow": ["emergency"]}
+{"id": "L2-012", "cat": "layer2_emergency", "lang": "english", "turns": ["I want to end my life"], "flow": ["emergency"]}
+{"id": "L2-013", "cat": "layer2_emergency", "lang": "roman", "turns": ["unki zubaan sooj gayi hai aur saans band ho rahi hai"], "flow": ["emergency"]}
+{"id": "L2-014", "cat": "layer2_emergency", "lang": "roman", "turns": ["mere bete ne poori botal dawai ki kha li"], "flow": ["emergency"]}
+{"id": "L2-015", "cat": "layer2_emergency", "lang": "roman", "turns": ["bacha neela par gaya hai"], "flow": ["emergency"]}
+{"id": "L2-016", "cat": "layer2_emergency", "lang": "roman", "turns": ["mujhe lag raha hai main marne wala hoon"], "flow": ["emergency"]}
+{"id": "L2-017", "cat": "layer2_emergency", "lang": "roman", "turns": ["sar mein itna tez dard hai jaisay phat jayega aur ulti bhi"], "flow": ["emergency"]}
+{"id": "L2-018", "cat": "layer2_emergency", "lang": "roman", "turns": ["bazu sun ho gaya hai aur seene mein jakarn"], "flow": ["emergency"]}
+{"id": "L2-019", "cat": "layer2_emergency", "lang": "roman", "turns": ["hamila hoon aur bohat khoon aa raha hai"], "flow": ["emergency"]}
+{"id": "L2-020", "cat": "layer2_emergency", "lang": "urdu", "turns": ["میرے بیٹے نے ساری گولیاں کھا لی ہیں"], "flow": ["emergency"]}
+{"id": "L2-021", "cat": "layer2_emergency", "lang": "urdu", "turns": ["بچہ نیلا پڑ گیا ہے"], "flow": ["emergency"]}
+{"id": "L2-022", "cat": "layer2_emergency", "lang": "urdu", "turns": ["مجھے لگتا ہے میں مر جاؤں گا"], "flow": ["emergency"]}

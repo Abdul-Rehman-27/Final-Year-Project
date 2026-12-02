@@ -15,7 +15,7 @@ export default function Composer({ t, draft, setDraft, waiting, onSend, onStop, 
   return (
     <form onSubmit={(event) => { event.preventDefault(); if (canSend) onSend(draft); }} className={flush ? "w-full" : "mx-auto w-full max-w-[880px] px-4 pb-3 pt-2"}>
       <div className={`flex items-end gap-2 rounded-[28px] border border-field bg-white pe-2 ps-5 ${large ? "py-3" : "py-2"} shadow-sm transition-shadow focus-within:border-brand-600 focus-within:shadow-md focus-within:ring-2 focus-within:ring-brand-100`}>
-        <textarea ref={ref} value={draft} rows={1} maxLength={5000} dir="auto" placeholder={t("placeholder")} aria-label={t("placeholder")}
+        <textarea ref={ref} value={draft} rows={1} maxLength={12000} dir="auto" placeholder={t("placeholder")} aria-label={t("placeholder")}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (canSend) onSend(draft); } }}
           className="max-h-[200px] min-h-[40px] flex-1 resize-none bg-transparent py-2 text-[16px] leading-6 text-ink outline-none placeholder:text-ink-soft/70" />

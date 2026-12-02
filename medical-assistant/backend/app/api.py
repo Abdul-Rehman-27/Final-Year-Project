@@ -13,9 +13,10 @@ from pydantic import BaseModel, Field
 
 from app import db
 from app.core import settings
-from app import agent as agent_loop, portal_flow, proposals, record_search, tools as agent_tools
-from app.hospital_connector import HospitalConnector
-from app.llm import chat, connectivity
+from app import agent as agent_loop, grounding, medical_knowledge, medical_safety, portal_flow, proposals, record_search, specialty_mapping, tools as agent_tools
+from app.hospital_connector import KARACHI, HospitalConnector
+from app.llm import TokenLimitReached, chat, connectivity, helper_options
+from app.token_budget import estimate_tokens, shorten
 from app.security import require_scope
 from app.summarizer.pipeline import SummaryTimeout, markdown_hash, summarize_records
 from app.summarizer.sources import CityHospitalSource
@@ -26,6 +27,11 @@ NO_DATA = "I couldn't find that information in the connected records. Please che
 SUMMARY_FIELDS = ["patient_overview", "chief_complaint", "medical_history", "surgical_history", "medications", "allergies", "family_history", "social_history", "vitals_and_results", "assessment_and_plan"]
 NO_REPLY_MESSAGE = "I couldn't generate a reply just now. Please try sending your message again."
 MODEL_DOWN_MESSAGE = "I can't reach the medical assistant model right now. Please try again shortly."
+BUSY_MESSAGE = {
+    "english": "The assistant is handling a lot of requests right now (usage limit reached). Please send your message again in about a minute.",
+    "urdu": "اس وقت اسسٹنٹ پر بہت زیادہ درخواستیں ہیں (استعمال کی حد پوری ہو گئی)۔ براہِ کرم تقریباً ایک منٹ بعد اپنا پیغام دوبارہ بھیجیں۔",
+    "roman": "Is waqt assistant par bohat zyada requests hain (istemal ki had poori ho gayi). Barah-e-karam taqreeban ek minute baad apna paigham dobara bhejein.",
+}
 
 
 class RenameConversation(BaseModel):
@@ -94,7 +100,9 @@ ROMAN_WORDS = frozenset(
     "kab kahan kaun kitna kitni lag lagta lagti lagi rahi raha rahe hota hoti hui hua gaya gayi gaye aya aayi aaya dena dedo dein lena lein "
     "chal chalta sakta sakti sakte sakta jaana jana jaye jayen rehta rehti khana khane peena peeta peeti sona sota soti uthna uthta "
     "mehsoos tabiyat tabiat theek thik achha acha bura mushkil takleef pareshani ilaaj dikhana dikhayen wala wali walay mil milna "
-    "kiye kisi kis apna apni apne unka unki uska uski hamari hamara mujhay mjhe".split()
+    "kiye kisi kis apna apni apne unka unki uska uski hamari hamara mujhay mjhe "
+    # NEW (plan phase 1): spellings and words missing above (the supervisor example "mujhy bemari k baray ma batain" was detected as English)
+    "bolte zubaan zaban hue baazu wazan bojh shukriya shukria assalam salam alaikum jazakallah mujhy mjhy mujhey bemari bimari beemari bimaari batain bataen baray baare kharab pait matli dast ghanta ghantay qabz seena kamar".split()
 )
 
 
@@ -137,7 +145,7 @@ async def detect_language(text: str, **model_options) -> str:
         "If the message mixes styles, choose the style that has the most words."
     )
     try:
-        result = await chat([{"role": "system", "content": prompt}, {"role": "user", "content": text[:1000]}], max_tokens=30, json_mode=True, **model_options)
+        result = await chat([{"role": "system", "content": prompt}, {"role": "user", "content": text[:1000]}], max_tokens=200, json_mode=True, **helper_options(model_options))     # 30 tokens were used up by hidden reasoning
         raw = (result["text"] or "").strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
         value = json.loads(raw).get("language")
         return value if value in LANGUAGE_NAMES else guess
@@ -168,7 +176,7 @@ def find_patient_facts(patient_id: str, question: str):
     matches = []
     for row in rows:
         content = f"{row['category']} {row['content']}".lower()
-        if not terms or any(term in content for term in terms):
+        if terms and any(term in content for term in terms):      # no searchable word ("hi", "ok") means NO records, never all of them
             matches.append({"category": row["category"], "content": row["content"], "metadata": db.json_value(row["metadata"], {})})
     return matches[:8]
 
@@ -194,6 +202,9 @@ def doctor_matches(question: str):
 connector = HospitalConnector()   # tests replace this
 
 
+DEPARTMENTS = ("General Medicine", "Cardiology", "Neurology", "Pulmonology", "Gastroenterology", "ENT", "Orthopedics", "Dermatology", "Urology",
+               "Nephrology", "Endocrinology", "Gynecology", "Pediatrics", "Psychiatry", "Ophthalmology")
+
 REPLY_SYSTEM_PROMPT = """You are a cautious medical information assistant for a hospital. Reply with ONE JSON object only, no other text.
 
 Use this exact JSON shape:
@@ -202,23 +213,24 @@ Use this exact JSON shape:
   "message": "short text, only when type is message",
   "symptoms": ["short symptom", "..."],
   "condition": "one short sentence describing the patient's situation",
-  "possible_causes": [{"name": "possible cause", "percent": 58}, {"name": "...", "percent": 24}],
+  "possible_causes": [{"name": "possible cause", "why": "which of the patient's own stated symptoms, duration or details point to it"}, "..."],
   "quick_tips": ["short precaution or tip", "..."],
-  "emergency": {"level": "emergency" or "see_doctor_soon" or "not_emergency", "reason": "one short sentence"},
-  "follow_up_question": "one short question, or empty string"
+  "recommended_specialty": "one department from: %s",
+  "emergency": {"level": "emergency" or "see_doctor_soon" or "not_emergency", "reason": "one short sentence"}
 }
 
 Rules:
-- Use type "medical" when the patient describes symptoms or asks a medical question. Fill the sections that apply and use [] or "" for the rest.
+- Use type "medical" only when the patient notes say the information was already collected, or the patient asks a general medical question. Fill the sections that apply and use [] or "" for the rest. The app asks every clarifying question itself BEFORE you are called: never write a question in a medical reply, and never guess a disease from a vague message.
 - Use type "message" for greetings, nonsense, silly text, or off-topic questions. Put a short, calm, polite reply in "message" and invite the patient to ask a medical or appointment question. Do not answer off-topic requests. Leave the other fields empty.
 - Keep everything SHORT. Maximum 5 symptoms, 3 possible causes, 4 quick tips. Each item is a few words, not a full paragraph.
 - Wrap the most important words in each item with **double asterisks**, for example "**stay hydrated** with small sips". Use at most one or two highlighted phrases per item.
-- possible_causes are only possibilities, never a diagnosis. Each has a short "name" and a "percent" (whole number): your rough estimate of how likely that cause is among the listed ones, most likely first. The percents must add up to 100 or less. Never name a specific medicine dose.
+- possible_causes are only possibilities, never a diagnosis: order them from most to least likely; "name" is a short name, "why" is ONE short phrase that cites the patient's own words as evidence (for example "fever with body aches for 3 days") and, when useful, what usually separates it from the others. No percentages, no probabilities, no likelihood words with numbers. Never name a specific medicine dose.
+- recommended_specialty: the ONE department best suited to examine these symptoms together (use General Medicine when unsure). It is shown with the hospital's doctors of that department.
 - Never write phone numbers or emergency numbers; the app adds them. In emergency.reason just say to call for help if it gets worse.
 - emergency.level: "emergency" for danger signs such as chest pain, trouble breathing, fainting, severe bleeding, signs of stroke, confusion, seizures, a very high fever in a baby, or being unable to keep fluids down. "see_doctor_soon" when symptoms are strong, last several days, or involve dehydration or dizziness. "not_emergency" otherwise.
 - Never invent patient, hospital, appointment, report, prescription, medicine, doctor or schedule facts. Use only the verified patient records you are given. If information is missing, say it is unavailable.
-- Write every text value in the patient's language and script, as told in the last system message. Keep the JSON keys in English.
-"""
+- Write every text value in the patient's language and script, as told in the last system message. Keep the JSON keys in English, and write recommended_specialty exactly as listed (in English).
+""" % ", ".join(DEPARTMENTS)
 
 LANGUAGE_NAMES = {
     "english": "English",
@@ -228,11 +240,11 @@ LANGUAGE_NAMES = {
 
 # Labels used when the structured reply is turned into plain text (older clients and saved history).
 LABELS = {
-    "english": {"symptoms": "Symptoms", "condition": "Condition", "possible_causes": "Possible causes", "quick_tips": "Quick tips", "emergency": "Emergency check",
+    "english": {"symptoms": "Symptoms", "condition": "Condition", "possible_causes": "Possible causes", "quick_tips": "Quick tips", "emergency": "Emergency check", "specialty": "Recommended specialist",
                 "levels": {"emergency": "EMERGENCY - seek care now", "see_doctor_soon": "See a doctor soon", "not_emergency": "Not an emergency right now"}},
-    "urdu": {"symptoms": "علامات", "condition": "حالت", "possible_causes": "ممکنہ وجوہات", "quick_tips": "فوری مشورے", "emergency": "ایمرجنسی کی جانچ",
+    "urdu": {"symptoms": "علامات", "condition": "حالت", "possible_causes": "ممکنہ وجوہات", "quick_tips": "فوری مشورے", "emergency": "ایمرجنسی کی جانچ", "specialty": "تجویز کردہ ماہر ڈاکٹر",
              "levels": {"emergency": "ایمرجنسی - فوراً طبی مدد لیں", "see_doctor_soon": "جلد ڈاکٹر کو دکھائیں", "not_emergency": "فی الحال ایمرجنسی نہیں"}},
-    "roman": {"symptoms": "Alamaat", "condition": "Halat", "possible_causes": "Mumkin wajohaat", "quick_tips": "Fori mashwaray", "emergency": "Emergency check",
+    "roman": {"symptoms": "Alamaat", "condition": "Halat", "possible_causes": "Mumkin wajohaat", "quick_tips": "Fori mashwaray", "emergency": "Emergency check", "specialty": "Tajweez karda specialist",
               "levels": {"emergency": "EMERGENCY - foran madad lein", "see_doctor_soon": "Jald doctor ko dikhayen", "not_emergency": "Filhal emergency nahi"}},
 }
 
@@ -245,28 +257,35 @@ def clean_list(value, limit):
 
 
 def clean_causes(value, limit=3):
-    """Possible causes as [{"name", "percent"}]. Plain strings (older replies) get percent None. Percents are clamped and scaled so they never add up to more than 100."""
+    """Possible causes as a list of short names. NO probabilities (plan phase 5): an older reply or a model that still sends {"name", "percent"}
+    keeps only the name; the number is dropped. Duplicates and empty names are removed."""
     if not isinstance(value, list):
         return []
-    causes = []
+    names = []
+    for item in value:
+        name = str(item.get("name", "") if isinstance(item, dict) else item).strip()[:200]
+        if name and name not in names:
+            names.append(name)
+    return names[:limit]
+
+
+def clean_cause_evidence(value, names: list[str]) -> list[dict]:
+    """[{"name", "why"}] for the causes that were kept: the patient-facing reason each cause was suggested. Only causes in `names` survive."""
+    if not isinstance(value, list):
+        return []
+    found = {}
     for item in value:
         if isinstance(item, dict):
             name = str(item.get("name", "")).strip()[:200]
-            try:
-                percent = max(0, min(100, round(float(item.get("percent")))))
-            except (TypeError, ValueError):
-                percent = None
-        else:
-            name, percent = str(item).strip()[:200], None
-        if name:
-            causes.append({"name": name, "percent": percent})
-    causes = causes[:limit]
-    total = sum(item["percent"] or 0 for item in causes)
-    if total > 100:
-        for item in causes:
-            if item["percent"] is not None:
-                item["percent"] = round(item["percent"] * 100 / total)
-    return causes
+            why = " ".join(str(item.get("why") or item.get("reason") or item.get("evidence") or "").split())[:220]
+            if name and why and name not in found:
+                found[name] = why
+    return [{"name": name, "why": found[name]} for name in names if name in found]
+
+
+def clean_specialty(value) -> str:
+    text = str(value or "").strip().lower()
+    return next((d for d in DEPARTMENTS if d.lower() == text or (len(text) >= 4 and d.lower().startswith(text[:5]))), "")
 
 
 def parse_structured_reply(text: str):
@@ -292,13 +311,17 @@ def parse_structured_reply(text: str):
         "possible_causes": clean_causes(data.get("possible_causes")),
         "quick_tips": clean_list(data.get("quick_tips"), 4),
         "emergency": {"level": level, "reason": str(emergency.get("reason", "")).strip()[:300]},
-        "follow_up_question": str(data.get("follow_up_question", "")).strip()[:300],
     }
-    # A medical reply with no sections is not useful, unless it carries a follow-up question
-    # (e.g. the patient just answered "yes"): then show that question as a plain message.
+    reply["cause_evidence"] = clean_cause_evidence(data.get("possible_causes"), reply["possible_causes"]) or clean_cause_evidence(data.get("cause_evidence"), reply["possible_causes"])
+    specialty = clean_specialty(data.get("recommended_specialty"))
+    if specialty:
+        reply["recommended_specialty"] = specialty
+    # A medical reply with no sections is not useful. A question a model still writes in the retired follow_up_question field
+    # becomes an ordinary conversational message (plan: a follow-up question is never part of a medical card).
     if not (reply["symptoms"] or reply["condition"] or reply["possible_causes"] or reply["quick_tips"]):
-        if reply["follow_up_question"]:
-            return {"type": "message", "message": reply["follow_up_question"]}
+        legacy_question = str(data.get("follow_up_question", "")).strip()[:300]
+        if legacy_question:
+            return {"type": "message", "message": legacy_question}
         return None
     return reply
 
@@ -321,15 +344,13 @@ def safe_fallback_text(raw_text: str) -> str:
 
 
 def cause_text(item) -> str:
-    """One cause for the plain-text version; also accepts the older plain-string form."""
-    if isinstance(item, dict):
-        return f"{item['name']} ({item['percent']}%)" if item.get("percent") is not None else item["name"]
-    return str(item)
+    """One cause for the plain-text version: the name only, never a percentage (older saved replies may hold {"name", "percent"})."""
+    return str(item.get("name", "")) if isinstance(item, dict) else str(item)
 
 
 def structured_to_text(reply: dict, language: str) -> str:
     """Plain-text version of the reply. It is saved as the message text and used as chat history."""
-    if reply["type"] == "message":
+    if reply["type"] in ("message", "emergency"):
         return reply["message"]
     labels = LABELS[language]
     lines = []
@@ -338,27 +359,35 @@ def structured_to_text(reply: dict, language: str) -> str:
     if reply["condition"]:
         lines.append(f"{labels['condition']}: {reply['condition']}")
     if reply["possible_causes"]:
-        lines.append(f"{labels['possible_causes']}: " + "; ".join(cause_text(item) for item in reply["possible_causes"]))
+        why = {item["name"]: item["why"] for item in reply.get("cause_evidence") or [] if isinstance(item, dict) and item.get("name")}
+        lines.append(f"{labels['possible_causes']}: " + "; ".join(cause_text(item) + (f" ({why[cause_text(item)]})" if why.get(cause_text(item)) else "") for item in reply["possible_causes"]))
     if reply["quick_tips"]:
         lines.append(f"{labels['quick_tips']}: " + "; ".join(reply["quick_tips"]))
+    if reply.get("recommended_specialty"):
+        lines.append(f"{labels['specialty']}: {reply['recommended_specialty']}")
     level_text = labels["levels"][reply["emergency"]["level"]]
     lines.append(f"{labels['emergency']}: {level_text}. {reply['emergency']['reason']}".strip())
-    if reply["follow_up_question"]:
-        lines.append(reply["follow_up_question"])
     return "\n".join(lines).replace("**", "")
 
 
-def get_history(conversation_id: str):
+def get_history(conversation_id: str, limit: int | None = None):
+    """The chat so far for the model, oldest to newest, cut to the last `limit` messages (default settings.CHAT_HISTORY_MESSAGES).
+    The newest message (the one being answered) is always kept, and the cut never starts on an assistant reply."""
+    limit = settings.CHAT_HISTORY_MESSAGES if limit is None else limit
     with db.connect() as conn:
         rows = conn.execute("SELECT role, content FROM messages WHERE conversation_id=? ORDER BY id", (conversation_id,)).fetchall()
     # Messages are already oldest to newest, so keep that order for the model.
-    canned = {no_data_message("english"), no_data_message("urdu"), no_data_message("roman"), NO_REPLY_MESSAGE, MODEL_DOWN_MESSAGE}
+    canned = {no_data_message("english"), no_data_message("urdu"), no_data_message("roman"), NO_REPLY_MESSAGE, MODEL_DOWN_MESSAGE, *BUSY_MESSAGE.values()}
     history = []
     for row in rows:
         # Skip our own "no data" style replies so the model does not copy them.
         if row["role"] == "assistant" and row["content"] in canned:
             continue
         history.append({"role": row["role"], "content": row["content"]})
+    if limit and len(history) > limit:
+        history = history[-limit:]
+        while len(history) > 1 and history[0]["role"] != "user":
+            history.pop(0)
     return history
 
 
@@ -523,16 +552,73 @@ def watched_chat_for(request: Request):
     return watched_chat
 
 
-def prompt_notes(payload, conversation_id: str, language: str, reply_to) -> list[dict]:
-    """The messages around the patient's text: verified records first, then the history, then the language note (and the reply-to note)."""
+def prompt_notes(payload, conversation_id: str, language: str, reply_to, model_text: str | None = None) -> list[dict]:
+    """The messages around the patient's text: verified records first, then the history, then the language note (and the reply-to note).
+    `model_text` = the condensed version of a long patient message: it replaces the stored original in what the model sees."""
     facts = find_patient_facts(payload.patient_id, payload.message.strip())
     evidence = "\n".join(f"{item['category']}: {item['content']}" for item in facts) or "No patient-specific source records found."
-    notes = [{"role": "system", "content": f"Verified records for this patient (use only when relevant):\n{evidence}"}, *get_history(conversation_id),
+    history = get_history(conversation_id)
+    if model_text and history and history[-1]["role"] == "user":
+        history[-1] = {"role": "user", "content": model_text}
+    notes = [{"role": "system", "content": f"Verified records for this patient (use only when relevant):\n{shorten(evidence, 2500)}"}, *history,
              {"role": "system", "content": f"The patient's latest message is in {LANGUAGE_NAMES[language]}. Write every text value only in that language and script. Return JSON only."}]
     if reply_to:
         notes.append({"role": "system", "content": f"The patient's latest message is a direct reply to this earlier assistant message: {reply_to}"})   # the patient answered one specific earlier message
     return notes
 
+
+CONDENSE_PROMPT = (
+    "You shorten one long message a patient sent to a hospital assistant, so another assistant can answer it. Keep, in the patient's own language and script: "
+    "every symptom, body part, duration, severity, age, pregnancy, existing illness, medicine name, allergy, test result or number, and every request or question "
+    "(appointments, doctors, records, reports). Drop greetings, repetition and story details that do not matter medically. Do not add, explain or answer anything. "
+    "Write it as the patient, in the first person, in at most %d words. Return only the shortened text.")
+CONDENSE_CHUNK_TOKENS = 3000
+
+
+async def condense_message(text: str, chat_fn, **model_options) -> str:
+    """A long patient message, shortened for the model (one call per ~3000-token chunk). On any failure: the start and end of the message,
+    so the turn still works. The stored message is never changed; only what the model sees."""
+    if estimate_tokens(text) <= settings.LONG_MESSAGE_TOKENS:
+        return text
+    words = max(120, min(350, settings.LONG_MESSAGE_TOKENS // 2))
+    ratio = max(estimate_tokens(text), 1) / max(len(text), 1)
+    size = int(CONDENSE_CHUNK_TOKENS / ratio)
+    chunks = [text[i:i + size] for i in range(0, len(text), size)]
+    parts = []
+    try:
+        for chunk in chunks:
+            result = await chat_fn([{"role": "system", "content": CONDENSE_PROMPT % max(words // len(chunks), 60)}, {"role": "user", "content": chunk}],
+                                   max_tokens=900, **{**helper_options(model_options), "auto_fallback": False})
+            piece = (result.get("text") or "").strip()
+            if not piece or result.get("finish_reason") == "length":
+                raise ValueError("unusable condensed text")
+            parts.append(piece)
+        condensed = "\n".join(parts)
+        logger.info("long_message_condensed chunks=%d from_tokens=%d to_tokens=%d", len(chunks), estimate_tokens(text), estimate_tokens(condensed))
+        return condensed
+    except ClientGone:
+        raise
+    except Exception as exc:
+        logger.warning("long_message_condense_failed type=%s", type(exc).__name__)
+        return shorten(text, int(settings.LONG_MESSAGE_TOKENS * 2 / ratio))
+
+
+def busy_or_down(error: BaseException, language: str) -> str:
+    """The patient-facing text when the model layer failed: a usage-limit failure says "try again in a minute", anything else "model down"."""
+    seen, current = set(), error
+    while current is not None and id(current) not in seen:
+        if isinstance(current, TokenLimitReached):
+            return BUSY_MESSAGE.get(language, BUSY_MESSAGE["english"])
+        seen.add(id(current))
+        current = current.__cause__ or current.__context__
+    return MODEL_DOWN_MESSAGE
+
+
+ASK_BOOKING_DETAILS = {
+    "english": "Sure, I can help you book. Which doctor (or specialty) would you like, and for which day and time?",
+    "urdu": "جی ضرور، میں بکنگ میں مدد کر سکتا ہوں۔ آپ کس ڈاکٹر (یا شعبے) سے، کس دن اور کس وقت ملنا چاہتے ہیں؟",
+    "roman": "Ji zaroor, main booking mein madad kar sakta hoon. Aap kis doctor (ya shobay) se, kis din aur kis waqt milna chahte hain?",
+}
 
 NO_SLOTS_MESSAGE = {
     "english": "There are no free slots for that doctor in the next 30 days. You can try another doctor or another day.",
@@ -541,7 +627,8 @@ NO_SLOTS_MESSAGE = {
 }
 
 
-async def agent_reply(request: Request, payload, conversation_id: str, language: str, portal_on: bool, reply_to, model_options: dict, state: dict | None = None):
+async def agent_reply(request: Request, payload, conversation_id: str, language: str, portal_on: bool, reply_to, model_options: dict, state: dict | None = None,
+                      model_text: str | None = None):
     """(answer, structured, result) for one chat turn with the agent loop. Raises ClientGone if the browser left.
     `state` is the conversation state; booking proposals live in it and the caller saves it after the turn."""
     state = state if state is not None else {}
@@ -551,30 +638,81 @@ async def agent_reply(request: Request, payload, conversation_id: str, language:
             answer, structured, direct_language = direct
             return answer, structured, {"provider": "data", "model": "", "usage": {}, "language": direct_language}
 
-    notes = prompt_notes(payload, conversation_id, language, reply_to)
+    decision = await medical_safety.assess_turn_checked(payload.message.strip(), language, state, watched_chat_for(request), model_text=model_text, **model_options)     # plan phase 2: word-list emergency check, then one short model check, then clarification
+    if decision.reply is not None:
+        return structured_to_text(decision.reply, language), decision.reply, {"provider": "rules", "model": "medical_safety", "usage": {}, "language": language}
+
+    notes = prompt_notes(payload, conversation_id, language, reply_to, model_text)
+    if decision.note:
+        notes.append({"role": "system", "content": decision.note})
+    today = connector.now().astimezone(KARACHI)
+    notes.append({"role": "system", "content": f"Today is {today.date().isoformat()} ({today.strftime('%A')}), Asia/Karachi. Write every date you pass to a tool as YYYY-MM-DD, "
+                                               "converting words like tomorrow or 5 December 2026 yourself."})
     waiting = proposals.open_note(state, payload.patient_id, conversation_id, connector.now()) if portal_on and connector.configured else None
     if waiting:
         notes.append({"role": "system", "content": waiting})
-    tool_list = agent_tools.build_tools(connector=connector, portal_on=portal_on, local_doctors=doctor_matches, search=record_search.get_search_service(connector))
-    tool_names = {tool.name for tool in tool_list}
+    knowledge = medical_knowledge.get_knowledge_service()
+    all_tools = agent_tools.build_tools(connector=connector, portal_on=portal_on, local_doctors=doctor_matches, search=record_search.get_search_service(connector), knowledge=knowledge)
     context = agent_loop.AgentContext(patient_id=str(payload.patient_id), conversation_id=conversation_id, language=language, state=state)
+    prefetched: list = []
+    if decision.mode == "medical":
+        # The symptom assessment is ready: ONE model call with no tools. The server attaches doctors (recommended specialty + symptom table) and the
+        # MedlinePlus evidence itself, so the model never spends agent steps (each one resends the whole prompt) on lookups.
+        tool_list = []
+        if knowledge is not None:
+            queries = medical_knowledge.choose_queries(language, "", state)
+            try:
+                found = await asyncio.to_thread(knowledge.search, queries)
+            except Exception:
+                found = dict(medical_knowledge.NOT_AVAILABLE)
+            prefetched.append(agent_loop.ToolCall("search_medical_knowledge", "error" not in found, found))
+            notes.append({"role": "user", "content": agent_loop._tool_message({"tool": "search_medical_knowledge", "result": found})})
+    else:
+        tool_list = all_tools
+    tool_names = {tool.name for tool in tool_list}
+    knowledge_offered = "search_medical_knowledge" in tool_names or bool(prefetched)
+    reply_prompt = REPLY_SYSTEM_PROMPT + agent_tools.rules_for(tool_names | ({"search_medical_knowledge"} if prefetched else set()))
     try:
         run = await agent_loop.run_agent(
-            chat_fn=watched_chat_for(request), system_prompt=agent_loop.build_system_prompt(tool_list, REPLY_SYSTEM_PROMPT + agent_tools.AGENT_RULES),
-            history=notes, tools=tool_list, context=context, model_options=model_options,
+            chat_fn=watched_chat_for(request), system_prompt=agent_loop.build_system_prompt(tool_list, reply_prompt),
+            history=notes, tools=tool_list, context=context, model_options=model_options, max_tokens=1400,
             validate_reply=lambda reply: parse_structured_reply(json.dumps(reply)),
             review=lambda reply, calls: agent_tools.tool_review_note(payload.message, reply, calls, tool_names))
     except ClientGone:
         raise
-    except Exception:
+    except Exception as error:
         logger.exception("Agent run failed")
-        return MODEL_DOWN_MESSAGE, None, {"provider": "none", "model": "none", "usage": {}}
+        return busy_or_down(error, language), None, {"provider": "none", "model": "none", "usage": {}}
+    run.tool_calls[:0] = prefetched
     result = {"provider": run.provider, "model": run.model, "usage": run.usage, "fallback_used": run.fallback_used, "fallback_reason": run.fallback_reason}
     if run.status != "final":
+        if any(name in agent_tools.PROPOSE_TOOLS for name in run.invalid_tools):    # the model kept calling a booking tool without the details: ask for them
+            asked = {"type": "message", "message": ASK_BOOKING_DETAILS.get(language, ASK_BOOKING_DETAILS["english"])}
+            return asked["message"], asked, result
         return NO_REPLY_MESSAGE, None, result
+    if agent_tools.ungrounded_facts(run.reply, run.tool_calls) and portal_on and "propose_book" in tool_names and agent_tools.is_booking_request(payload.message):
+        asked = {"type": "message", "message": ASK_BOOKING_DETAILS.get(language, ASK_BOOKING_DETAILS["english"])}     # a booking request with no details: the model wrote times it never looked up, so ask instead of "no information"
+        return asked["message"], asked, result
     if agent_tools.ungrounded_facts(run.reply, run.tool_calls):     # spike finding: hours / phone numbers stated with no tool result are never shown
         return agent_tools.NO_FACTS_MESSAGE.get(language, agent_tools.NO_FACTS_MESSAGE["english"]), None, result
-    structured = agent_tools.assemble_reply(run.reply, run.tool_calls, portal_on, state)
+    structured = medical_safety.enforce(run.reply, decision, language, state) or agent_tools.assemble_reply(run.reply, run.tool_calls, portal_on, state)
+    if structured.get("type") == "medical" and (structured.get("emergency") or {}).get("level") != "emergency":     # plan phase 6: the department comes from the server, not from model text
+        episode = state.get(medical_safety.CONTEXT_KEY) or {}
+        finder = next((tool for tool in all_tools if tool.name == "find_doctors"), None)
+        routed = specialty_mapping.specialties_for(list(episode.get("symptoms") or []), list(episode.get("context") or []))
+        suggested = structured.get("recommended_specialty")
+        if suggested and not (episode.get("context") and routed and routed[0] in specialty_mapping.CONTEXT_FIRST.values()):
+            routed = list(dict.fromkeys([suggested, *routed]))            # the model's department (validated against DEPARTMENTS) first; a child / pregnancy still goes first
+        elif not routed and suggested:
+            routed = [suggested]
+        cards, found_in = await specialty_mapping.mapped_cards_with_specialty(finder, context, routed) if finder and routed else ([], None)
+        if cards:
+            structured = {**structured, "doctors": cards, "booking_enabled": portal_on}
+        if found_in or routed:
+            structured = {**structured, "recommended_specialty": found_in or routed[0]}
+    structured = grounding.ground(structured, run.tool_calls, knowledge_offered, language)     # plan phase 5: evidence, no doses, no model links
+    if structured.get("type") in ("medical", "emergency"):
+        medical_safety.reset(state)                    # the episode is finished: the next message starts clean
     if structured.get("type") == "doctors" and structured.get("doctors") and not any(d.get("slots") for d in structured["doctors"]):
         structured = {**structured, "message": NO_SLOTS_MESSAGE.get(language, NO_SLOTS_MESSAGE["english"])}     # never "please select a time" over cards that have none
     answer = structured_to_text(structured, language) if structured["type"] in ("medical", "message") else structured.get("message") or ""
@@ -583,18 +721,26 @@ async def agent_reply(request: Request, payload, conversation_id: str, language:
     return answer, structured, result
 
 
-async def triage_reply(request: Request, payload, conversation_id: str, language: str, reply_to, model_options: dict):
-    """AGENT_ENABLED=false: triage only. One model call with the triage prompt; no tools, so no doctors, hospital facts, records or booking."""
-    messages = [{"role": "system", "content": REPLY_SYSTEM_PROMPT}, *prompt_notes(payload, conversation_id, language, reply_to)]
+async def triage_reply(request: Request, payload, conversation_id: str, language: str, reply_to, model_options: dict, state: dict | None = None):
+    """AGENT_ENABLED=false: triage only. One model call with the triage prompt; no tools, so no doctors, hospital facts, records or booking.
+    The same emergency / clarification gate as the agent applies (plan phase 2)."""
+    state = state if state is not None else {}
+    decision = await medical_safety.assess_turn_checked(payload.message.strip(), language, state, watched_chat_for(request), **model_options)
+    if decision.reply is not None:
+        return structured_to_text(decision.reply, language), decision.reply, {"provider": "rules", "model": "medical_safety", "usage": {}, "language": language}
+    messages = [{"role": "system", "content": REPLY_SYSTEM_PROMPT}, *prompt_notes(payload, conversation_id, language, reply_to), *([{"role": "system", "content": decision.note}] if decision.note else [])]
     try:
         result = await watched_chat_for(request)(messages, max_tokens=2000, json_mode=True, **model_options)
     except ClientGone:
         raise
-    except Exception:
-        return MODEL_DOWN_MESSAGE, None, {"provider": "none", "model": "none", "usage": {}}
+    except Exception as error:
+        return busy_or_down(error, language), None, {"provider": "none", "model": "none", "usage": {}}
     raw_text = (result["text"] or "").strip()
     structured = parse_structured_reply(raw_text) if raw_text else None
     if structured:
+        structured = medical_safety.enforce(structured, decision, language, state) or structured
+        if structured.get("type") in ("medical", "emergency"):
+            medical_safety.reset(state)
         return structured_to_text(structured, language), structured, result
     return (safe_fallback_text(raw_text) if raw_text else NO_REPLY_MESSAGE), None, result   # never raw JSON
 
@@ -631,13 +777,17 @@ async def _send_message(conversation_id: str, payload: MessageRequest, request: 
                      "fallback_timeout": settings.CHAT_FALLBACK_TIMEOUT_SECONDS}
     # With the hospital connection on and the portal bridge present, bookings go through the portal (see portal_flow.py and proposals.py).
     portal_on = bool(payload.portal_bridge and connector.configured)
+    try:
+        model_text = await condense_message(user_text, watched_chat_for(request), **model_options) if estimate_tokens(user_text) > settings.LONG_MESSAGE_TOKENS else None
+    except ClientGone:
+        return Response(status_code=499)
     state.pop("pending_booking", None)     # the old local test booking was removed in phase 6b; a stale one from an old chat must not linger
     state.pop("portal_flow", None)         # the old typed-booking state machine was removed in phase 6b
     try:
         if settings.AGENT_ENABLED:
-            answer, structured, result = await agent_reply(request, payload, conversation_id, language, portal_on, reply_to, model_options, state)
+            answer, structured, result = await agent_reply(request, payload, conversation_id, language, portal_on, reply_to, model_options, state, model_text)
         else:
-            answer, structured, result = await triage_reply(request, payload, conversation_id, language, reply_to, model_options)
+            answer, structured, result = await triage_reply(request, payload, conversation_id, language, reply_to, model_options, state)
     except ClientGone:
         return Response(status_code=499)
     language = result.get("language") or language

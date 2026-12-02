@@ -3,6 +3,7 @@ import StructuredReply from "../StructuredReply";
 import { api } from "../lib/api";
 import { detectLanguage } from "../lib/language";
 import Glyph from "./Glyph";
+import EmergencyNotice from "./EmergencyNotice";
 
 // The original chat page, moved out of App.jsx unchanged. Used only outside the CityHospital iframe.
 const SESSION_KEY = "medical-assistant-session-id";
@@ -16,7 +17,9 @@ function ChatMessage({ message, onCopy }) {
     <article className={`flex max-w-[92%] items-start gap-2.5 ${isPatient ? "ml-auto flex-row-reverse" : ""}`}>
       <Glyph className={`h-7 w-7 rounded-lg text-xs ${isPatient ? "bg-slate-100 text-ink-muted" : "bg-brand-tint text-brand-700"}`}>{isPatient ? "♙" : "✚"}</Glyph>
       <div className="min-w-0">
-        {isPatient || !structured || structured.type === "message" ? (
+        {!isPatient && structured?.type === "emergency" ? (
+          <EmergencyNotice message={structured.message} reason={structured.emergency?.reason} language={language} />
+        ) : isPatient || !structured || structured.type === "message" ? (
           <div className={`whitespace-pre-wrap break-words rounded-xl px-3.5 py-2.5 text-xs leading-6 ${isPatient ? "rounded-tr-sm bg-brand-700 text-white" : "rounded-tl-sm bg-[#f3f8f6] text-[#24413c]"}`}>{content}</div>
         ) : (
           <StructuredReply data={structured} language={language} />
@@ -163,7 +166,7 @@ export default function StandaloneChat({ patientId }) {
         </div>
         {error && <p role="alert" className="px-5 pb-2 text-xs text-red-700">{error}</p>}
         <form onSubmit={submit} className="mx-4 flex items-end gap-2 rounded-xl border border-line p-2 focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-100">
-          <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form.requestSubmit(); } }} rows={1} maxLength={5000} placeholder="Type in English, Urdu, or Roman Urdu…" disabled={waiting} className="max-h-28 min-h-9 flex-1 resize-y border-0 bg-transparent px-2 py-2 text-xs outline-none placeholder:text-slate-400" aria-label="Your message" />
+          <textarea value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form.requestSubmit(); } }} rows={1} maxLength={12000} placeholder="Type in English, Urdu, or Roman Urdu…" disabled={waiting} className="max-h-28 min-h-9 flex-1 resize-y border-0 bg-transparent px-2 py-2 text-xs outline-none placeholder:text-slate-400" aria-label="Your message" />
           {!waiting ? <button type="submit" disabled={!conversationId || !draft.trim()} aria-label="Send message" className="h-9 w-9 rounded-lg bg-brand-700 text-xl text-white hover:bg-brand-800 disabled:opacity-50">↑</button> : <button type="button" onClick={() => abortRef.current?.abort()} className="h-9 rounded-lg border border-red-200 bg-red-50 px-3 text-xs text-red-700">Stop response</button>}
         </form>
         <div className="flex justify-between px-5 py-2.5 text-[9px] text-slate-400"><span>Medical information support · Not a substitute for emergency care</span><span>Tokens: {usage ?? "—"}</span></div>

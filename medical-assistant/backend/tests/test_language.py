@@ -60,10 +60,9 @@ def test_unclear_message_asks_the_model_and_falls_back(monkeypatch):
     assert asyncio.run(api.detect_language(text)) == api.language_of(text)
 
 
-def test_causes_are_cleaned_and_never_add_up_to_more_than_100():
-    causes = api.clean_causes([{"name": "Angina", "percent": 70}, {"name": "Anemia", "percent": 60}, "Acid reflux", {"name": " ", "percent": 5}])
-    assert [c["name"] for c in causes] == ["Angina", "Anemia", "Acid reflux"]
-    assert sum(c["percent"] or 0 for c in causes) <= 101  # rounding can add 1
-    assert causes[2]["percent"] is None
-    assert api.clean_causes([{"name": "X", "percent": 250}])[0]["percent"] == 100
+def test_causes_are_cleaned_to_names_and_never_carry_a_probability():
+    """Plan phase 5: no disease probabilities. A model that still sends {"name", "percent"} keeps only the name."""
+    causes = api.clean_causes([{"name": "Angina", "percent": 70}, {"name": "Anemia", "percent": 60}, "Acid reflux", {"name": " ", "percent": 5}, "Angina"])
+    assert causes == ["Angina", "Anemia", "Acid reflux"]
+    assert api.clean_causes([{"name": "X", "percent": 250}]) == ["X"]
     assert api.clean_causes("nonsense") == []

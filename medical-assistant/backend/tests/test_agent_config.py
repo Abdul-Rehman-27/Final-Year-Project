@@ -59,7 +59,7 @@ def test_the_flag_switches_between_triage_only_and_the_agent(monkeypatch, enable
     monkeypatch.setattr(api.settings, "AGENT_ENABLED", enabled)
     with TestClient(app) as client:   # the `with` runs the app start-up that creates the tables
         conversation = client.post("/api/v1/chat/sessions", json={"patient_id": "p-agent-flag"}).json()["id"]
-        reply = client.post(f"/api/v1/chat/sessions/{conversation}/messages", json={"patient_id": "p-agent-flag", "message": "I have a mild headache"})
+        reply = client.post(f"/api/v1/chat/sessions/{conversation}/messages", json={"patient_id": "p-agent-flag", "message": "I have a mild headache since yesterday"})
     assert reply.status_code == 200 and reply.json()["answer"] == "MODEL ANSWER"
     used_agent = any(messages[0]["content"].startswith("You are the decision layer") for messages in calls)
     used_old = any(messages[0]["content"] == api.REPLY_SYSTEM_PROMPT for messages in calls)

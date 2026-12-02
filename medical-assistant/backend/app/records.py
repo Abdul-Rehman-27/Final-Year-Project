@@ -17,6 +17,8 @@ TEXT = {
         "search_title": "Records that may match what you asked:",
         "search_none": "I could not find a report or prescription in your file that matches that. I can list your reports or your prescriptions if you like.",
         "lab_list_title": "Your ready reports:",
+        "lab_book_title": "Your booked tests:", "lab_book_none": "You have no booked or pending lab tests.",
+        "lab_book_awaiting": "awaiting scheduling by the lab", "lab_book_on": "{date} at {time}",
         "lab_list_none": "You have no ready lab or radiology reports yet.",
         "image_only": "The written result is not available here. The report image is available.",
         "nothing": "There is nothing to show for this report yet. Please check again later or ask the hospital.",
@@ -38,6 +40,8 @@ TEXT = {
         "search_title": "آپ کی بات سے ممکنہ طور پر ملتے جلتے ریکارڈ:",
         "search_none": "آپ کی فائل میں اس سے ملتی کوئی رپورٹ یا نسخہ نہیں ملا۔ اگر آپ چاہیں تو میں آپ کی رپورٹس یا نسخوں کی فہرست دکھا سکتا ہوں۔",
         "lab_list_title": "آپ کی تیار رپورٹس:",
+        "lab_book_title": "آپ کے بک کیے گئے ٹیسٹ:", "lab_book_none": "آپ کا کوئی بک یا زیرِ التوا لیب ٹیسٹ نہیں ہے۔",
+        "lab_book_awaiting": "لیب کی طرف سے وقت مقرر ہونا باقی ہے", "lab_book_on": "{date} کو {time} بجے",
         "lab_list_none": "آپ کی ابھی کوئی تیار لیب یا ریڈیالوجی رپورٹ نہیں ہے۔",
         "image_only": "تحریری نتیجہ یہاں دستیاب نہیں۔ رپورٹ کی تصویر دستیاب ہے۔",
         "nothing": "اس رپورٹ میں ابھی دکھانے کے لیے کچھ نہیں۔ براہِ کرم بعد میں دوبارہ دیکھیں یا ہسپتال سے پوچھیں۔",
@@ -59,6 +63,8 @@ TEXT = {
         "search_title": "Aap ki baat se mumkina taur par milte julte records:",
         "search_none": "Aap ki file mein is se milti koi report ya nuskha nahi mila. Agar aap chahein to main aap ki reports ya nuskhon ki list dikha sakta hoon.",
         "lab_list_title": "Aap ki tayyar reports:",
+        "lab_book_title": "Aap ke book kiye gaye tests:", "lab_book_none": "Aap ka koi book ya pending lab test nahi hai.",
+        "lab_book_awaiting": "lab ki taraf se waqt muqarrar hona baqi hai", "lab_book_on": "{date} ko {time} baje",
         "lab_list_none": "Aap ki abhi koi tayyar lab ya radiology report nahi hai.",
         "image_only": "Likha hua nateeja yahan available nahi. Report ki tasveer available hai.",
         "nothing": "Is report mein abhi dikhane ke liye kuch nahi. Barah-e-karam baad mein dobara dekhein ya hospital se poochein.",
@@ -139,6 +145,18 @@ def lab_list_text(reports: list[dict], language: str) -> str:
     if not reports:
         return w["lab_list_none"]
     return "\n".join([w["lab_list_title"]] + [f"• {r.get('report_no') or '#' + str(r['id'])}: {r['test_name']} ({r.get('date') or ''})" for r in reports])
+
+
+def lab_bookings_text(items: list[dict], language: str) -> str:
+    """Booked / pending tests, from the stored rows only: name, number, and when the lab scheduled it (or that it still awaits scheduling). No results."""
+    w = words(language)
+    if not items:
+        return w["lab_book_none"]
+    lines = [w["lab_book_title"]]
+    for item in items:
+        when = w["lab_book_on"].format(date=item["date"], time=item["time"]) if item.get("date") else w["lab_book_awaiting"]
+        lines.append(f"• {item['test_name']} ({item.get('report_no') or '#' + str(item['id'])}): {when}")
+    return "\n".join(lines)
 
 
 def prescriptions_text(items: list[dict], language: str) -> str:

@@ -51,7 +51,7 @@ def test_symptom_messages_reach_the_model():
             assert answer == "MODEL ANSWER", text[:40]
             agent_calls = [c for c in calls if c["messages"][0]["content"].startswith("You are the decision layer")]
             assert len(agent_calls) == 1          # "Doctor, ..." only addresses the assistant: no hospital-data re-ask
-            assert agent_calls[0]["max_tokens"] == 2000
+            assert agent_calls[0]["max_tokens"] == 1400     # per step; the Groq layer fits prompt + output under the per-request token limit
 
 
 def test_history_is_oldest_first_and_skips_canned_replies():
