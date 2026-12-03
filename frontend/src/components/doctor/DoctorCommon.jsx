@@ -17,7 +17,7 @@ export function ErrorState({ error, onRetry }) {
 }
 export function LoadState({ loading, error, onRetry, children }) {
   const { t } = useLanguage();
-  if (loading) return <p className="py-8 text-ink-muted">{t("common.loading")}</p>;
+  if (loading) return <div role="status" className="space-y-4"><span className="sr-only">{t("common.loading")}</span><div className="skeleton h-10 w-1/3" aria-hidden="true" /><div className="grid gap-4 lg:grid-cols-3" aria-hidden="true"><div className="skeleton h-28 rounded-2xl" /><div className="skeleton h-28 rounded-2xl" /><div className="skeleton h-28 rounded-2xl" /></div><div className="skeleton h-64 rounded-2xl" aria-hidden="true" /></div>;
   if (error) return <ErrorState error={error} onRetry={onRetry} />;
   return children;
 }

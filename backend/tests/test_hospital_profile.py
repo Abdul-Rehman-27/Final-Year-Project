@@ -47,7 +47,7 @@ def test_admin_only(world):
 
 def test_get_defaults(world, ah):
     d = world.client.get(A, headers=ah).json()
-    assert d["name"] == "CityHospital" and d["open24Hours"] is True and d["openHours"] == "Open 24 hours"
+    assert d["name"] == "Careon" and d["open24Hours"] is True and d["openHours"] == "Open 24 hours"
     assert d["emergencyNumber"] == "" and d["opensAt"] is None and d["labOpensAt"] is None
 
 
@@ -80,7 +80,7 @@ def test_put_updates_everywhere_and_audits(world, ah):
 ])
 def test_put_validation(world, ah, override):
     assert world.client.put(A, json=body(**override), headers=ah).status_code == 422
-    assert world.client.get(A, headers=ah).json()["name"] == "CityHospital" and not audits(world)
+    assert world.client.get(A, headers=ah).json()["name"] == "Careon" and not audits(world)
 
 
 def test_empty_optional_fields_allowed(world, ah):

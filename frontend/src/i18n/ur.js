@@ -4,7 +4,7 @@ export default {
   common: { loading: "براہ کرم انتظار کریں..." },
   auth: {
     iAm: "میں ہوں",
-    roles: { patient: "مریض", doctor: "ڈاکٹر", admin: "ایڈمن" },
+    roles: { patient: "مریض", doctor: "ڈاکٹر", receptionist: "ریسپشنسٹ", admin: "ایڈمن" },
     tabs: { login: "لاگ اِن", register: "رجسٹر" },
     welcome: {
       title: "خوش آمدید۔",
@@ -45,7 +45,7 @@ export default {
     submitLogin: "لاگ اِن",
     submitRegister: "اکاؤنٹ بنائیں",
     submitting: "براہ کرم انتظار کریں...",
-    staffNote: "ڈاکٹر اور ایڈمن اکاؤنٹ ہسپتال کا ایڈمنسٹریٹر بناتا ہے۔",
+    staffNote: "ڈاکٹر، ریسپشنسٹ اور ایڈمن اکاؤنٹ ہسپتال کا ایڈمنسٹریٹر بناتا ہے۔",
     terms: "میں شرائطِ خدمت اور پرائیویسی پالیسی سے متفق ہوں",
     showPassword: "پاس ورڈ دکھائیں",
     hidePassword: "پاس ورڈ چھپائیں",

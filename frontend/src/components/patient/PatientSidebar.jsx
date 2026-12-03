@@ -38,14 +38,41 @@ export default function PatientSidebar({ items, onNavigate }) {
 
   return (
     <nav className="flex h-full flex-col gap-1 px-4 py-6" aria-label="Patient portal">
-      <div className="mb-7 mx-2"><PatientLogo /></div>
-      <ul className="space-y-1">
-        {items.map((item) => <li key={item.to}><NavLink to={item.to} end={item.end} onClick={onNavigate} className={({ isActive }) => `flex min-h-[46px] items-center gap-3 rounded-xl px-3.5 text-[15px] font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-brand-600 ${isActive ? "bg-brand-tint font-bold text-brand-deep" : "text-ink-soft hover:bg-brand-50"}`}><NavIcon icon={item.icon} />{t(item.labelKey)}</NavLink></li>)}
+      <div className="mx-2 mb-7"><PatientLogo /></div>
+      <ul className="stagger space-y-1.5">
+        {items.map((item) => (
+          <li key={item.to}>
+            <NavLink
+              to={item.to}
+              end={item.end}
+              onClick={onNavigate}
+              className={({ isActive }) =>
+                `group flex min-h-[46px] items-center gap-3 rounded-xl px-3.5 text-[15px] font-medium transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-brand-600 ${
+                  isActive ? "bg-brand-gradient font-bold text-white shadow-glow" : "text-ink-soft hover:bg-brand-50 hover:text-brand-deep"
+                }`
+              }
+            >
+              <span className="transition-transform duration-200 group-hover:scale-110 group-active:scale-95"><NavIcon icon={item.icon} /></span>
+              <span className="transition-transform duration-200 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5">{t(item.labelKey)}</span>
+            </NavLink>
+          </li>
+        ))}
       </ul>
-      <div className="mt-auto flex items-center gap-2.5 border-t border-line p-3">
+      <div className="mt-auto flex items-center gap-2.5 rounded-2xl border border-line/70 bg-brand-soft p-3">
         <Avatar name={name} />
-        <div className="min-w-0 flex-1"><p className="truncate text-[15px] font-bold text-ink">{name}</p><p className="text-[13px] text-ink-soft">{t("patient.role")}{age !== null ? ` · ${age} y` : ""}</p></div>
-        <button type="button" aria-label={t("patient.logout")} onClick={() => { logout(); navigate("/login", { replace: true }); }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-soft hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-brand-600"><svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /></svg></button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-bold text-ink">{name}</p>
+          <p className="text-[13px] text-ink-soft">{t("patient.role")}{age !== null ? ` · ${age} y` : ""}</p>
+        </div>
+        <button
+          type="button"
+          aria-label={t("patient.logout")}
+          title={t("patient.logout")}
+          onClick={() => { logout(); navigate("/login", { replace: true }); }}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-ink-soft shadow-sm transition-all hover:bg-red-50 hover:text-red-600 focus:outline-none focus:ring-2 focus:ring-brand-600 active:scale-95"
+        >
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /></svg>
+        </button>
       </div>
     </nav>
   );

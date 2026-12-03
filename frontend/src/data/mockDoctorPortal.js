@@ -67,7 +67,7 @@ export function createMockApi(user){
  return service;
 }
 export const mockDoctorPortalService={
- async getProfile(){await delay();return doctor();}, async getHospitalInfo(){await delay();return {name:"CityHospital",address:"",phone:"",email:"",open_hours:"Open 24 hours",timezone:TZ,grace_minutes:5};},
+ async getProfile(){await delay();return doctor();}, async getHospitalInfo(){await delay();return {name:"Careon",address:"",phone:"",email:"",open_hours:"Open 24 hours",timezone:TZ,grace_minutes:5};},
  async getDashboard(){
    await delay();
    if(typeof localStorage!=="undefined"&&localStorage.getItem("ch_mock_dashboard_fail")==="1")error("DASHBOARD_UNAVAILABLE",503);

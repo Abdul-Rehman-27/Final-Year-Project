@@ -53,6 +53,12 @@ services:
       # Optional local fallback model: Ollama running on the host machine
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:4b}
+      # true = when every Groq model fails, the assistant answers with the Ollama model above (needs Ollama running on the host)
+      OLLAMA_FALLBACK_ENABLED: ${OLLAMA_FALLBACK_ENABLED:-false}
+      OLLAMA_NUM_CTX: ${OLLAMA_NUM_CTX:-8192}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
+      OLLAMA_CONNECT_TIMEOUT_SECONDS: ${OLLAMA_CONNECT_TIMEOUT_SECONDS:-3}
+      CHAT_FALLBACK_TIMEOUT_SECONDS: ${CHAT_FALLBACK_TIMEOUT_SECONDS:-60}
       # Medical Assistant agent (see MEDICAL_ASSISTANT_AGENT_IMPLEMENTATION_PLAN.md). Off by default: the existing chat stays in use.
       AGENT_ENABLED: ${AGENT_ENABLED:-true}
       AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-4}

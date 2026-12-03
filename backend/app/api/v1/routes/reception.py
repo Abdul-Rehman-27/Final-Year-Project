@@ -1,6 +1,7 @@
 """Reception portal API (/api/v1/reception). Only users with role `receptionist`.
 Errors are {"detail": "CODE"} like the doctor / patient portals: NOT_FOUND 404, VALIDATION_ERROR 422,
 ALREADY_CHECKED_IN / NOT_TODAY / CANCELLED / INVALID_TRANSITION 409. Scan outcomes are NOT errors: /check-in/scan answers 200 with `result`."""
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -15,6 +16,7 @@ from app.db.session import get_db
 from app.models.portal import PortalAppointment, PortalHospitalSettings
 from app.models.user import User
 from app.services import reception as svc
+from app.services import reception_desk as desk
 from app.services.phone_scanner import hub as phone_hub
 from app.services.portal_core import age_on, iso, utcnow
 
@@ -154,3 +156,95 @@ def phone_launch(session_id: str, user: User = Depends(get_current_user)):
     if not phone_hub.request_launch(session_id, user.id):
         fail(404, "NOT_FOUND")
     return {"ok": True}
+
+
+# ================================================================ phase R2: desk booking, lists, queue, slots
+DayPart = Literal["morning", "afternoon", "evening"]
+
+
+class NewPatientBody(BaseModel):
+    full_name: str = Field(min_length=2, max_length=100)
+    phone: str = Field(min_length=7, max_length=20, pattern=r"^[0-9+()\- ]+$")
+    gender: Literal["male", "female", "other"] | None = None
+    date_of_birth: date | None = None
+    email: str | None = Field(None, max_length=255, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class DeskBookBody(BaseModel):
+    patient_id: int
+    doctor_id: int
+    date: str
+    time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    reason: str = Field("", max_length=200)
+    check_in_now: bool = False
+
+
+class DeskStatusBody(BaseModel):
+    status: Literal["booked", "checked_in"]
+
+
+@router.get("/departments")
+def departments(db: Session = Depends(get_db)):
+    """Specialities that have at least one bookable doctor."""
+    return {"items": desk.departments(db)}
+
+
+@router.get("/doctors")
+def doctors(department_id: int | None = None, q: str | None = Query(None, max_length=100), db: Session = Depends(get_db)):
+    return {"items": desk.doctors(db, department_id, q)}
+
+
+@router.get("/patients")
+def search_patients(q: str = Query("", max_length=100), db: Session = Depends(get_db)):
+    """Find a patient by name, phone, e-mail or patient number (P-00012). At least 2 characters."""
+    return {"items": desk.search_patients(db, q)}
+
+
+@router.post("/patients", status_code=201)
+def new_patient(body: NewPatientBody, db: Session = Depends(get_db)):
+    """Register a walk-in patient at the desk (409 PATIENT_EXISTS / EMAIL_TAKEN)."""
+    if body.date_of_birth and body.date_of_birth > date.today():
+        fail(422, "VALIDATION_ERROR")
+    return desk.patient_dict(desk.register_walkin(db, body.full_name, body.phone, body.gender, body.date_of_birth, body.email))
+
+
+@router.get("/doctors/{doctor_id}/slots")
+def doctor_slots(doctor_id: int, date: str | None = None, db: Session = Depends(get_db)):
+    """Whole day for one doctor: slots with state free | booked | past | closed, plus the earliest free one."""
+    return desk.doctor_slots(db, doctor_id, desk.day_or_today(date))
+
+
+@router.get("/slots")
+def slots(date: str | None = None, department_id: int | None = None, q: str | None = Query(None, max_length=100),
+          part: DayPart | None = None, db: Session = Depends(get_db)):
+    """Doctor slots screen: every doctor working that day with all slots (free / booked / past)."""
+    return desk.slots_overview(db, desk.day_or_today(date), department_id, q, part)
+
+
+@router.post("/appointments", status_code=201)
+def book(body: DeskBookBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Book a walk-in (source = reception). Same rules as online booking: SLOT_UNAVAILABLE / SLOT_IN_PAST / PATIENT_OVERLAP /
+    DOCTOR_LIMIT_REACHED / TOO_FAR_AHEAD. `check_in_now` puts the patient straight into the doctor's queue (today only)."""
+    a = desk.book_walkin(db, user, body.patient_id, body.doctor_id, body.date, body.time, body.reason, body.check_in_now)
+    return svc.appointment_card(db, a)
+
+
+@router.get("/appointments")
+def list_appointments(date: str | None = None, q: str | None = Query(None, max_length=100), department_id: int | None = None,
+                      doctor_id: int | None = None, tab: Literal["all", "awaiting", "checked_in", "completed"] = "all",
+                      db: Session = Depends(get_db)):
+    return desk.appointments(db, desk.day_or_today(date), q, department_id, doctor_id, tab)
+
+
+@router.patch("/appointments/{appointment_id}/status")
+def change_status(appointment_id: int, body: DeskStatusBody, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Booked -> Checked in (adds the patient to the doctor's queue) or back, before the doctor calls them."""
+    a = desk.set_status(db, user, appointment_id, body.status)
+    return svc.appointment_card(db, a)
+
+
+@router.get("/queue")
+def queue(date: str | None = None, department_id: int | None = None, doctor_id: int | None = None, part: DayPart | None = None,
+          db: Session = Depends(get_db)):
+    """Live queue of every doctor (one column each): in progress, waiting, holding (grace) and not arrived."""
+    return desk.queue_board(db, desk.day_or_today(date), department_id, doctor_id, part)

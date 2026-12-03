@@ -1,7 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 
-import DashboardLayout from "../components/layout/DashboardLayout.jsx";
-import { ADMIN_NAV } from "../config/adminNav.js";
+import AdminShell from "../components/admin/AdminShell.jsx";
 import AdminDepartments from "../pages/admin/AdminDepartments.jsx";
 import AdminHospitalProfile from "../pages/admin/AdminHospitalProfile.jsx";
 import AdminEvaluation from "../pages/admin/AdminEvaluation.jsx";
@@ -38,6 +37,15 @@ import DoctorPatients from "../pages/doctor/DoctorPatients.jsx";
 import DoctorPatientProfile from "../pages/doctor/DoctorPatientProfile.jsx";
 import DoctorLabTests from "../pages/doctor/DoctorLabTests.jsx";
 import DoctorPrintDev from "../pages/doctor/DoctorPrintDev.jsx";
+import ReceptionShell from "../components/reception/ReceptionShell.jsx";
+import ReceptionDashboard from "../pages/reception/ReceptionDashboard.jsx";
+import ReceptionScan from "../pages/reception/ReceptionScan.jsx";
+import ReceptionAppointments from "../pages/reception/ReceptionAppointments.jsx";
+import ReceptionBook from "../pages/reception/ReceptionBook.jsx";
+import ReceptionQueue from "../pages/reception/ReceptionQueue.jsx";
+import ReceptionSlots from "../pages/reception/ReceptionSlots.jsx";
+import PhoneScan from "../pages/reception/PhoneScan.jsx";
+import ReceptionTokenPage from "../pages/reception/print/ReceptionTokenPage.jsx";
 
 export default function AppRoutes() {
   return (
@@ -77,12 +85,24 @@ export default function AppRoutes() {
         {import.meta.env.DEV && <Route path="dev/print" element={<DoctorPrintDev />} />}
       </Route>
 
+      {/* Receptionist portal */}
+      <Route path="/receptionist" element={<ProtectedRoute role="receptionist"><ReceptionShell /></ProtectedRoute>}>
+        <Route index element={<ReceptionDashboard />} />
+        <Route path="scan" element={<ReceptionScan />} />
+        <Route path="book" element={<ReceptionBook />} />
+        <Route path="appointments" element={<ReceptionAppointments />} />
+        <Route path="queue" element={<ReceptionQueue />} />
+        <Route path="slots" element={<ReceptionSlots />} />
+      </Route>
+      <Route path="/receptionist/print/token" element={<ProtectedRoute role="receptionist"><ReceptionTokenPage /></ProtectedRoute>} />
+      <Route path="/phone-scan" element={<PhoneScan />} />
+
       {/* Admin portal: sidebar layout + nested pages */}
       <Route
         path="/admin"
         element={
           <ProtectedRoute role="admin">
-            <DashboardLayout navItems={ADMIN_NAV} />
+            <AdminShell />
           </ProtectedRoute>
         }
       >

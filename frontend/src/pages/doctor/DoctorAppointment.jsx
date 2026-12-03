@@ -9,6 +9,7 @@ import Card from "../../components/common/Card.jsx";
 import ConfirmDialog from "../../components/common/ConfirmDialog.jsx";
 import InfoGrid from "../../components/common/InfoGrid.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import { Status, errorText, LoadState, useRequest } from "../../components/doctor/DoctorCommon.jsx";
 import FollowupPanel from "../../components/doctor/FollowupPanel.jsx";
 import VisitStatusSelect from "../../components/doctor/VisitStatusSelect.jsx";
@@ -102,7 +103,7 @@ export default function DoctorAppointment() {
       )}
 
       <PageHeader
-        showLanguage
+        icon={NAV_ICONS.queue}
         title={t(inProgress ? "doctor.appointment.title" : "doctor.appointment.details")}
         subtitle={t("doctor.appointment.subtitle")}
       />

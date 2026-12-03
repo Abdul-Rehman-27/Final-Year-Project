@@ -9,7 +9,7 @@ from app.db.session import Base
 class PortalHospitalSettings(Base):
     __tablename__ = "portal_hospital_settings"
     id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
-    name: Mapped[str] = mapped_column(String(100), default="CityHospital")
+    name: Mapped[str] = mapped_column(String(100), default="Careon")
     address: Mapped[str] = mapped_column(String(255), default="")
     phone: Mapped[str] = mapped_column(String(50), default="")
     email: Mapped[str] = mapped_column(String(255), default="")
@@ -51,6 +51,11 @@ class PortalAppointment(Base):
     cancelled_by_role: Mapped[str | None] = mapped_column(String(20), nullable=True)
     cancelled_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Reception check-in audit fields. NULL when not checked in at reception.
+    checked_in_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    check_in_method: Mapped[str | None] = mapped_column(String(10), nullable=True)  # qr | manual | desk
+    # Receptionist who booked a walk-in at the desk (source = "reception"). NULL for online / doctor bookings.
+    booked_by_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Follow-ups (P5d): flagged + optional link to the earlier visit; doctor-direct ones record who/consent/when.
     is_followup: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     followup_of_appointment_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -291,3 +296,15 @@ class PortalPatientDiagnosis(Base):
     updated_by_doctor_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+
+
+class PortalCheckinScan(Base):
+    """Audit every reception scan or manual check-in attempt, including failures."""
+    __tablename__ = "portal_checkin_scans"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    receptionist_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    raw_input: Mapped[str] = mapped_column(String(200), default="")
+    method: Mapped[str] = mapped_column(String(10), default="qr")
+    result: Mapped[str] = mapped_column(String(20))
+    appointment_id: Mapped[int | None] = mapped_column(ForeignKey("portal_appointments.id"), nullable=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)

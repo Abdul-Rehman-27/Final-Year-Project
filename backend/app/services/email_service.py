@@ -9,11 +9,11 @@ def send_password_reset_code(recipient: str, code: str) -> None:
         raise RuntimeError("Password reset email is not configured")
 
     message = EmailMessage()
-    message["Subject"] = "CityHospital password reset code"
+    message["Subject"] = "Careon password reset code"
     message["From"] = settings.SMTP_FROM_EMAIL
     message["To"] = recipient
     message.set_content(
-        f"Your CityHospital password reset code is {code}. It expires in "
+        f"Your Careon password reset code is {code}. It expires in "
         f"{settings.PASSWORD_RESET_CODE_TTL_MINUTES} minutes. If you did not request this, ignore this email."
     )
 

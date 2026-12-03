@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import Avatar from "../../components/common/Avatar.jsx";
+import ConfirmDialog from "../../components/common/ConfirmDialog.jsx";
 import Chip from "../../components/patient/Chip.jsx";
 import MicroLabel from "../../components/patient/MicroLabel.jsx";
 import PatientPageHeader from "../../components/patient/PatientPageHeader.jsx";
@@ -34,6 +35,7 @@ export default function PatientAppointments() {
   const [sent, setSent] = useState(null);
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [toCancel, setToCancel] = useState(null);
   const appts = useAsync(() => patientPortalService.listAppointments(), []);
   const depts = useAsync(() => patientPortalService.listDepartments(), []);
   const doctors = useAsync(() => (departmentId ? patientPortalService.listDoctors(departmentId) : Promise.resolve([])), [departmentId]);
@@ -59,16 +61,16 @@ export default function PatientAppointments() {
     catch (err) { setActionError(patientErrorKey(err)); slots.reload(); }
     finally { setBusy(false); }
   };
-  const onCancel = async (appointment) => {
-    if (!window.confirm(replace(t, "patient.appointments.cancelConfirm", { doctor: appointment.doctor }))) return;
-    clear();
-    try { await patientPortalService.cancelAppointment(appointment.id); appts.reload(); slots.reload(); }
-    catch (err) { setActionError(patientErrorKey(err)); }
+  const onCancel = (appointment) => { clear(); setToCancel(appointment); };
+  const confirmCancel = async () => {
+    try { await patientPortalService.cancelAppointment(toCancel.id); }
+    catch (err) { const key = patientErrorKey(err); throw new Error(t(key) === key ? t("patient.errors.GENERIC") : t(key)); }
+    setToCancel(null); appts.reload(); slots.reload();
   };
   const errorText = actionError ? (t(actionError) === actionError ? t("patient.errors.GENERIC") : t(actionError)) : "";
 
   return <>
-    <PatientPageHeader title={t("patient.appointments.title")} subtitle={t("patient.appointments.subtitle")} />
+    <PatientPageHeader title={t("patient.appointments.title")} subtitle={t("patient.appointments.subtitle")} icon={<svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M8 3v4M16 3v4M3 10h18" /></svg>} />
     <div className="mb-[18px]"><PillTabs tabs={tabs} active={activeTab} onChange={setActiveTab} /></div>
     <ActionNeeded onChanged={() => { appts.reload(); slots.reload(); }} />
     <div className="grid items-start gap-[18px] lg:grid-cols-[340px_minmax(0,1fr)]">
@@ -84,16 +86,26 @@ export default function PatientAppointments() {
         <div className="mt-2 flex flex-wrap gap-3" role="group" aria-labelledby="available-times">{slotList.map((time) => <Chip key={time} variant="slot" selected={slot === time} onClick={() => { setSlot(time); clear(); }}>{time}</Chip>)}</div>
         {!slots.loading && doctorId && slotList.length === 0 && <p className="mt-2 text-sm text-ink-soft">{t("patient.appointments.noSlots")}</p>}
         <PortalButton fullWidth className="mt-[18px]" disabled={!slot || busy} onClick={onConfirm}>{t("patient.appointments.confirmBooking")}</PortalButton>
-        {sent && <p role="status" className="mt-3 text-sm text-brand-deep">{replace(t, "patient.appointments.requestSent", sent)}</p>}
-        {errorText && <p role="alert" className="mt-3 text-sm text-red-700">{errorText}</p>}
+        {sent && <p role="status" className="mt-3 animate-fade-up rounded-xl border border-brand-200 bg-brand-50 px-3 py-2.5 text-sm font-bold text-brand-deep">{replace(t, "patient.appointments.requestSent", sent)}</p>}
+        {errorText && <p role="alert" className="mt-3 animate-fade-up rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">{errorText}</p>}
       </PortalCard>
       <PortalCard>
         <h2 className="text-[18px] font-bold">{activeTab === "upcoming" ? t("patient.appointments.upcomingVisits") : t("patient.appointments.historyTitle")}</h2>
         <LoadState loading={appts.loading} error={appts.error} onRetry={appts.reload} hasData={!!appts.data}>
-          <div className="mt-1.5">{rows.length === 0 && <p className="py-3.5 text-sm text-ink-soft">{t("patient.noAppointments")}</p>}{rows.map((appointment, index) => <AppointmentRow key={appointment.id} appointment={appointment} isPastStart={activeTab === "upcoming" && index === upcoming.length && past.length > 0} isLast={index === rows.length - 1} onCancel={onCancel} t={t} />)}</div>
+          <div key={activeTab} className="stagger mt-1.5">{rows.length === 0 && <p className="mt-3 rounded-xl bg-surface px-4 py-8 text-center text-sm text-ink-soft">{t("patient.noAppointments")}</p>}{rows.map((appointment, index) => <AppointmentRow key={appointment.id} appointment={appointment} isPastStart={activeTab === "upcoming" && index === upcoming.length && past.length > 0} isLast={index === rows.length - 1} onCancel={onCancel} t={t} />)}</div>
         </LoadState>
       </PortalCard>
     </div>
+    <ConfirmDialog
+      open={!!toCancel}
+      title={t("patient.appointments.cancelTitle")}
+      itemName={toCancel ? `${toCancel.doctor} · ${toCancel.date} · ${toCancel.time}` : ""}
+      message={toCancel ? replace(t, "patient.appointments.cancelConfirm", { doctor: toCancel.doctor }) : ""}
+      confirmLabel={t("patient.appointments.cancelYes")}
+      cancelLabel={t("patient.appointments.keep")}
+      onConfirm={confirmCancel}
+      onClose={() => setToCancel(null)}
+    />
   </>;
 }
 

@@ -10,6 +10,7 @@ from app.db.session import Base
 class Role(str, enum.Enum):
     PATIENT = "patient"
     DOCTOR = "doctor"
+    RECEPTIONIST = "receptionist"
     ADMIN = "admin"
 
 

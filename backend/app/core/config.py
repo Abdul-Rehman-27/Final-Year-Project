@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     SEED_DOCTOR_EMAIL: str = "imran.malik@cityhospital.pk"
     SEED_DOCTOR_PASSWORD: str = "Doctor@12345"
     SEED_DEMO_PATIENT_PASSWORD: str = "Patient@12345"
+    SEED_RECEPTIONIST_EMAIL: str = "maryam.anwar@cityhospital.pk"
+    SEED_RECEPTIONIST_PASSWORD: str = "Reception@12345"
+    # Shared secret of the USB phone helper (tools/phone_bridge.py). Empty = the /phone-bridge API is switched off.
+    PHONE_BRIDGE_TOKEN: str = ""
 
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587

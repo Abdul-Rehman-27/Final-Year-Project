@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router-dom";
 
 import Alert from "../../components/common/Alert.jsx";
 import Button from "../../components/common/Button.jsx";
-import LanguageSwitch from "../../components/common/LanguageSwitch.jsx";
 import SummaryCard from "../../components/doctor/SummaryCard.jsx";
 import HistoryLinksCard from "../../components/doctor/HistoryLinksCard.jsx";
 import { DiagnosesCard, HistorySummaryCard, PreviousDiagnosesCard } from "../../components/doctor/HistoryOverviewCards.jsx";
@@ -238,7 +237,6 @@ export default function DoctorSummary() {
       <div className="space-y-5">
         <div className="doctor-summary-screen-only flex items-center justify-between gap-3">
           <Link to={backTo} className="font-bold text-brand-700 hover:underline">← {crumbs}</Link>
-          <div className="hidden lg:block"><LanguageSwitch /></div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-4">

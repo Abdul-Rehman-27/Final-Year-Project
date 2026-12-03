@@ -20,7 +20,8 @@ from app.services.portal_core import KARACHI, age_on, as_utc, build_queue, iso, 
 DESK_SOURCE = "reception"
 CHECKABLE = ("confirmed",)
 
-QR_RE = re.compile(r"^cityhospital:appointment:(APT-?\d+):token:([A-Za-z]-?\d+)$", re.I)
+# "careon:" is printed since the rename; "cityhospital:" is still accepted so slips printed before it keep scanning.
+QR_RE = re.compile(r"^(?:careon|cityhospital):appointment:(APT-?\d+):token:([A-Za-z]-?\d+)$", re.I)
 BOOKING_RE = re.compile(r"^APT-?(\d+)$", re.I)
 TOKEN_RE = re.compile(r"^([A-Za-z])-?(\d{1,3})$")
 

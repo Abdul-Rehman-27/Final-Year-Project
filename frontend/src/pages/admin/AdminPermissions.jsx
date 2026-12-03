@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import PermissionFormModal from "../../components/admin/PermissionFormModal.jsx";
 import Alert from "../../components/common/Alert.jsx";
@@ -7,6 +7,9 @@ import Card from "../../components/common/Card.jsx";
 import ConfirmDialog from "../../components/common/ConfirmDialog.jsx";
 import DataTable from "../../components/common/DataTable.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import SearchInput from "../../components/common/SearchInput.jsx";
+import SectionHeader from "../../components/common/SectionHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import usePermissions from "../../hooks/usePermissions.js";
 
@@ -17,6 +20,13 @@ export default function AdminPermissions() {
   const [form, setForm] = useState({ open: false, permission: null });
   const [toDelete, setToDelete] = useState(null);
   const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return permissions;
+    return permissions.filter((p) => `${p.name} ${p.code} ${p.description || ""}`.toLowerCase().includes(q));
+  }, [permissions, query]);
 
   const closeForm = () => setForm({ open: false, permission: null });
 
@@ -46,13 +56,16 @@ export default function AdminPermissions() {
     {
       header: t("admin.permissions.code"),
       render: (p) => (
-        <code dir="ltr" className="inline-block rounded-md bg-surface px-2 py-1 text-sm">
+        <code className="inline-block rounded-md border border-brand-200/60 bg-brand-50 px-2 py-1 font-mono text-sm text-brand-800">
           {p.code}
         </code>
       ),
     },
     { header: t("admin.permissions.description"), render: (p) => <span className="text-ink-muted">{p.description || "-"}</span> },
-    { header: t("admin.permissions.usedBy"), render: (p) => p.roleCount },
+    {
+      header: t("admin.permissions.usedBy"),
+      render: (p) => <span className="inline-flex min-w-[2rem] justify-center rounded-full bg-surface px-2.5 py-0.5 font-bold tabular-nums">{p.roleCount}</span>,
+    },
     {
       header: "",
       className: "text-end",
@@ -71,14 +84,14 @@ export default function AdminPermissions() {
 
   return (
     <>
-      <PageHeader title={t("admin.nav.permissions")} />
-      <Card>
-        <div className="flex items-center justify-between gap-4 p-6 pb-4">
-          <h2 className="text-2xl font-black">{t("admin.nav.permissions")}</h2>
+      <PageHeader title={t("admin.nav.permissions")} icon={NAV_ICONS.permissions} />
+      <Card className="overflow-hidden">
+        <SectionHeader icon={NAV_ICONS.permissions} title={t("admin.nav.permissions")} count={loading ? null : permissions.length}>
+          <SearchInput value={query} onChange={setQuery} placeholder={t("common.search")} className="w-full sm:w-64" />
           <Button fullWidth={false} size="sm" onClick={() => setForm({ open: true, permission: null })}>
-            {t("admin.permissions.add")}
+            + {t("admin.permissions.add")}
           </Button>
-        </div>
+        </SectionHeader>
 
         {notice && (
           <div className="px-6 pb-4">
@@ -90,10 +103,10 @@ export default function AdminPermissions() {
 
         <DataTable
           columns={columns}
-          rows={permissions}
+          rows={visible}
           loading={loading}
           loadingText={t("common.loading")}
-          emptyText={t("admin.permissions.empty")}
+          emptyText={query ? t("common.noMatches") : t("admin.permissions.empty")}
         />
       </Card>
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import Card from "../../components/common/Card.jsx";
 import Input from "../../components/common/Input.jsx";
 import Button from "../../components/common/Button.jsx";
@@ -79,7 +80,7 @@ export default function DoctorPatients() {
   const retryList = () => setRetry((value) => value + 1);
 
   return <>
-    <PageHeader showLanguage title={t("doctor.patients.title")} subtitle={t("doctor.patients.subtitle")} />
+    <PageHeader icon={NAV_ICONS.patients} title={t("doctor.patients.title")} subtitle={t("doctor.patients.subtitle")} />
     <div className="mb-4 max-w-md">
       <Input id="patient-search" aria-label={t("doctor.patients.search")} placeholder={t("doctor.patients.search")} value={query} onChange={(event) => setQuery(event.target.value)} />
     </div>

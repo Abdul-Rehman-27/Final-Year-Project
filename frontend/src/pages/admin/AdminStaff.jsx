@@ -1,5 +1,6 @@
 import StaffSection from "../../components/admin/StaffSection.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import useStaff from "../../hooks/useStaff.js";
 
@@ -10,7 +11,7 @@ export default function AdminStaff() {
 
   return (
     <>
-      <PageHeader title={t("admin.nav.staff")} />
+      <PageHeader title={t("admin.nav.staff")} icon={NAV_ICONS.staff} />
       <StaffSection {...staffApi} />
     </>
   );

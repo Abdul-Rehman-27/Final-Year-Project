@@ -1,5 +1,4 @@
 import { useNavigate } from "react-router-dom";
-import LanguageSwitch from "../../components/common/LanguageSwitch.jsx";
 import Logo from "../../components/common/Logo.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
@@ -20,7 +19,6 @@ export default function DashboardPlaceholder({ role }) {
       <header className="flex items-center justify-between border-b border-line bg-white px-6 py-4">
         <Logo name={t("brand")} />
         <div className="flex items-center gap-4">
-          <LanguageSwitch />
           <button onClick={onLogout} className="rounded-xl border border-line px-4 py-2 text-sm font-bold hover:bg-brand-50">
             {t("dashboards.logout")}
           </button>

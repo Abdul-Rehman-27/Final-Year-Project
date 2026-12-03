@@ -40,12 +40,11 @@ function LabBody({ rows }) {
   const kind = selectedRow ? (selectedRow.isRadiology ? t("patient.labReports.radiologyReport") : t("patient.labReports.laboratoryReport")) : "";
 
   return <>
-    <PatientPageHeader title={t("patient.labReports.title")} subtitle={t("patient.labReports.subtitle")} />
-    <div className="mb-[18px] flex justify-end"><PortalButton onClick={() => {}}>{t("patient.labReports.bookTest")}</PortalButton></div>
+    <PatientPageHeader title={t("patient.labReports.title")} subtitle={t("patient.labReports.subtitle")} icon={<svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3" /></svg>} actions={<PortalButton onClick={() => {}}>{t("patient.labReports.bookTest")}</PortalButton>} />
     {!selectedRow ? <PortalCard><p className="text-[15px] text-ink-soft">{t("patient.noLabResults")}</p></PortalCard> :
     <div className="grid items-start gap-[18px] lg:grid-cols-[340px_minmax(0,1fr)]">
-      <PortalCard className="p-2.5">{rows.map((row) => <PortalSelectRow key={row.id} title={row.name} subtitle={row.date} selected={row.id === selectedRow.id} onSelect={() => setSelectedId(row.id)} badge={<PortalBadge tone={tones[row.status]}>{t(`patient.labReports.statuses.${statusKeys[row.status]}`)}</PortalBadge>} />)}</PortalCard>
-      <PortalCard>
+      <PortalCard className="stagger space-y-1 p-2.5">{rows.map((row) => <PortalSelectRow key={row.id} title={row.name} subtitle={row.date} selected={row.id === selectedRow.id} onSelect={() => setSelectedId(row.id)} badge={<PortalBadge tone={tones[row.status]}>{t(`patient.labReports.statuses.${statusKeys[row.status]}`)}</PortalBadge>} />)}</PortalCard>
+      <PortalCard key={selectedRow.id} className="animate-fade-up">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><MicroLabel>{kind} · {selectedRow.fullDate}</MicroLabel><h2 className="mt-1 text-[24px] font-bold tracking-[-0.5px] text-ink">{selectedRow.name}</h2></div><ReportActions report={selectedRow} t={t} /></div>
         {selectedRow.status === "Scheduled" && <div className="mt-5 rounded-[14px] bg-surface p-4 text-[15px] text-ink">{selectedRow.scheduledFor ? replace(t("patient.labReports.scheduledMessage"), { date: selectedRow.scheduledFor }) : t("patient.labReports.awaitingSchedulingMessage")}</div>}
         {selectedRow.status === "Ready" && <LoadState loading={detail.loading} error={detail.error} onRetry={detail.reload} hasData={!!report}>{report && (report.isRadiology ? <RadiologyDetails report={report} images={images} other={otherView} columns={columns} t={t} /> : <LabDetails report={report} columns={columns} t={t} />)}</LoadState>}

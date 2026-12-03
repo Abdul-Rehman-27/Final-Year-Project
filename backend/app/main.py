@@ -25,8 +25,10 @@ from app.db.migrations.v011_chat_deleted_at import upgrade as migrate_chat_delet
 from app.db.migrations.v012_allergies import upgrade as migrate_allergies
 from app.db.migrations.v013_system_health import upgrade as migrate_system_health
 from app.db.migrations.v014_history_cases import upgrade as migrate_history_cases
+from app.db.migrations.v014_reception import upgrade as migrate_reception
 from app.db.migrations.v015_diagnoses import upgrade as migrate_diagnoses
 from app.db.migrations.v016_prescription_edits import upgrade as migrate_prescription_edits
+from app.db.migrations.v017_reception_desk import upgrade as migrate_reception_desk
 from app.models.user import User
 from app.core.security import decode_access_token
 from app.services.admin_health import monitor_services
@@ -52,8 +54,10 @@ async def lifespan(app: FastAPI):
     migrate_allergies(engine)
     migrate_system_health(engine)
     migrate_history_cases(engine)
+    migrate_reception(engine)
     migrate_diagnoses(engine)
     migrate_prescription_edits(engine)
+    migrate_reception_desk(engine)
     health_task = asyncio.create_task(monitor_services())
     system_health_task = asyncio.create_task(monitor_system_health())
     yield
@@ -65,7 +69,7 @@ async def lifespan(app: FastAPI):
             pass
 
 
-app = FastAPI(title="CityHospital API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Careon API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

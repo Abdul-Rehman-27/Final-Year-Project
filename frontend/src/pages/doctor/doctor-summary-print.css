@@ -2,18 +2,24 @@
   display: none;
 }
 
-@media print {
-  @page {
-    size: A4 portrait;
-    margin: 14mm;
-  }
+/* This file is bundled into the app's single stylesheet, so every print rule below must be scoped to the summary page.
+   (Unscoped, "body * { visibility: hidden }" blanked every other printout: tokens, prescriptions, lab reports.) */
+body:has(.doctor-summary-page) {
+  page: doctor-summary;
+}
 
-  html,
-  body {
+@page doctor-summary {
+  size: A4 portrait;
+  margin: 14mm;
+}
+
+@media print {
+  html:has(.doctor-summary-page),
+  body:has(.doctor-summary-page) {
     background: #fff !important;
   }
 
-  body * {
+  body:has(.doctor-summary-page) * {
     visibility: hidden !important;
   }
 

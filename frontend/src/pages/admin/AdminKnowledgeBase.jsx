@@ -7,6 +7,7 @@ import Card from "../../components/common/Card.jsx";
 import ConfirmDialog from "../../components/common/ConfirmDialog.jsx";
 import Input from "../../components/common/Input.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import SystemHealthPanel from "../../components/admin/SystemHealthPanel.jsx";
 import Select from "../../components/common/Select.jsx";
 import Toggle from "../../components/common/Toggle.jsx";
@@ -376,7 +377,7 @@ export default function AdminKnowledgeBase() {
 
   return (
     <>
-      <PageHeader title={t("admin.nav.knowledgeBase")} subtitle={t("admin.knowledgeBase.subtitle")} />
+      <PageHeader title={t("admin.nav.knowledgeBase")} subtitle={t("admin.knowledgeBase.subtitle")} icon={NAV_ICONS.knowledge} />
 
       <SystemHealthPanel />
 
@@ -422,7 +423,7 @@ export default function AdminKnowledgeBase() {
             </Card>
           </div>
 
-          <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="stagger mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard label={t("admin.knowledgeBase.queriesProcessed")} value={data?.usage?.queries_processed ? format(data.usage.queries_processed) : t("admin.knowledgeBase.noQueriesYet")} detail={t("admin.knowledgeBase.allTime")} />
             <MetricCard label={t("admin.knowledgeBase.averageResponseTime")} value={data?.usage?.queries_this_month ? `${format(data.usage.average_response_time_ms)} ${t("admin.knowledgeBase.ms")}` : "—"} detail={data?.usage?.queries_this_month ? t("admin.knowledgeBase.thisMonth") : t("admin.knowledgeBase.noQueriesYet")} />
             <MetricCard label={t("admin.knowledgeBase.tokensToday")} value={data?.usage?.queries_today ? format(data.usage.tokens_today) : t("admin.knowledgeBase.noQueriesYet")} detail={`${format(data?.usage?.queries_today)} ${t("admin.knowledgeBase.queriesToday").toLowerCase()}`} />

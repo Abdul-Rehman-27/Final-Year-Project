@@ -3,6 +3,7 @@ import Alert from "../../components/common/Alert.jsx";
 import Button from "../../components/common/Button.jsx";
 import Card from "../../components/common/Card.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { errorText } from "../../components/doctor/DoctorCommon.jsx";
 import { doctorPortalService as api } from "../../services/doctorPortalService.js";
@@ -172,7 +173,7 @@ export default function DoctorCalendar() {
 
   return (
     <>
-      <PageHeader showLanguage title={t("doctor.calendar.title")} subtitle={t("doctor.calendar.subtitle")} />
+      <PageHeader icon={NAV_ICONS.calendar} title={t("doctor.calendar.title")} subtitle={t("doctor.calendar.subtitle")} />
       {notice && <div className="mb-4"><Alert type={notice.type}>{notice.text}</Alert><Conflicts t={t} lang={lang} list={conflicts} /></div>}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card className="p-5">

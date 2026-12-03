@@ -1,4 +1,4 @@
-"""Create the first admin (and a demo doctor). Run from /backend:  python -m scripts.seed
+"""Create the first admin (and a demo doctor and receptionist). Run from /backend:  python -m scripts.seed
 
 Doctor/admin accounts are created by the administrator (see assignment: only patients self-register).
 """
@@ -14,6 +14,7 @@ from sqlalchemy import select
 SEEDS = [
     ("Hamza Raza", settings.SEED_ADMIN_EMAIL, settings.SEED_ADMIN_PASSWORD, Role.ADMIN.value),
     ("Dr. Imran Malik", settings.SEED_DOCTOR_EMAIL, settings.SEED_DOCTOR_PASSWORD, Role.DOCTOR.value),
+    ("Maryam Anwar", settings.SEED_RECEPTIONIST_EMAIL, settings.SEED_RECEPTIONIST_PASSWORD, Role.RECEPTIONIST.value),
 ]
 
 

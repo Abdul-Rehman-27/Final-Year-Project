@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import DepartmentFormModal from "../../components/admin/DepartmentFormModal.jsx";
 import Alert from "../../components/common/Alert.jsx";
@@ -7,6 +7,9 @@ import Card from "../../components/common/Card.jsx";
 import ConfirmDialog from "../../components/common/ConfirmDialog.jsx";
 import DataTable from "../../components/common/DataTable.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import SearchInput from "../../components/common/SearchInput.jsx";
+import SectionHeader from "../../components/common/SectionHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import useDepartments from "../../hooks/useDepartments.js";
 
@@ -17,6 +20,13 @@ export default function AdminDepartments() {
   const [form, setForm] = useState({ open: false, department: null });
   const [toDelete, setToDelete] = useState(null);
   const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return departments;
+    return departments.filter((d) => `${d.name} ${d.description || ""}`.toLowerCase().includes(q));
+  }, [departments, query]);
 
   const closeForm = () => setForm({ open: false, department: null });
 
@@ -42,9 +52,20 @@ export default function AdminDepartments() {
   };
 
   const columns = [
-    { header: t("admin.departments.name"), render: (d) => <span className="font-bold">{d.name}</span> },
+    {
+      header: t("admin.departments.name"),
+      render: (d) => (
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-sm font-black text-brand-700">{d.name.slice(0, 2).toUpperCase()}</span>
+          <span className="font-bold">{d.name}</span>
+        </div>
+      ),
+    },
     { header: t("admin.departments.description"), render: (d) => <span className="text-ink-muted">{d.description || "-"}</span> },
-    { header: t("admin.departments.staff"), render: (d) => d.staffCount },
+    {
+      header: t("admin.departments.staff"),
+      render: (d) => <span className="inline-flex min-w-[2rem] justify-center rounded-full bg-surface px-2.5 py-0.5 font-bold tabular-nums">{d.staffCount}</span>,
+    },
     {
       header: "",
       className: "text-end",
@@ -63,14 +84,14 @@ export default function AdminDepartments() {
 
   return (
     <>
-      <PageHeader title={t("admin.nav.departments")} />
-      <Card>
-        <div className="flex items-center justify-between gap-4 p-6 pb-4">
-          <h2 className="text-2xl font-black">{t("admin.nav.departments")}</h2>
+      <PageHeader title={t("admin.nav.departments")} icon={NAV_ICONS.departments} />
+      <Card className="overflow-hidden">
+        <SectionHeader icon={NAV_ICONS.departments} title={t("admin.nav.departments")} count={loading ? null : departments.length}>
+          <SearchInput value={query} onChange={setQuery} placeholder={t("common.search")} className="w-full sm:w-64" />
           <Button fullWidth={false} size="sm" onClick={() => setForm({ open: true, department: null })}>
-            {t("admin.departments.add")}
+            + {t("admin.departments.add")}
           </Button>
-        </div>
+        </SectionHeader>
 
         {notice && (
           <div className="px-6 pb-4">
@@ -82,10 +103,10 @@ export default function AdminDepartments() {
 
         <DataTable
           columns={columns}
-          rows={departments}
+          rows={visible}
           loading={loading}
           loadingText={t("common.loading")}
-          emptyText={t("admin.departments.empty")}
+          emptyText={query ? t("common.noMatches") : t("admin.departments.empty")}
         />
       </Card>
 

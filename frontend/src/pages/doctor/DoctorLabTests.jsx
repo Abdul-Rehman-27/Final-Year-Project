@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import Card from "../../components/common/Card.jsx";
 import Button from "../../components/common/Button.jsx";
 import Tabs from "../../components/common/Tabs.jsx";
@@ -69,7 +70,7 @@ export default function DoctorLabTests() {
   const retryList = () => setRetry((value) => value + 1);
   const rows = reports;
   return <>
-    <PageHeader showLanguage title={t("doctor.lab.title")} subtitle={t("doctor.lab.subtitle")} actions={<Button fullWidth={false} onClick={() => { formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => patientSelect.current?.focus(), 0); }}>+ {t("doctor.lab.request")}</Button>} />
+    <PageHeader icon={NAV_ICONS.lab} title={t("doctor.lab.title")} subtitle={t("doctor.lab.subtitle")} actions={<Button fullWidth={false} onClick={() => { formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); setTimeout(() => patientSelect.current?.focus(), 0); }}>+ {t("doctor.lab.request")}</Button>} />
     {success && <div className="mb-4"><Alert type="success">{success}</Alert></div>}
     {error && <div className="mb-4"><Alert>{errorText(t, error)}</Alert></div>}
     <Tabs variant="pill" active={status} onChange={chooseStatus} tabs={["all", "requested", "scheduled", "ready"].map((id) => ({ id, label: t(`doctor.lab.tabs.${id}`) }))} />

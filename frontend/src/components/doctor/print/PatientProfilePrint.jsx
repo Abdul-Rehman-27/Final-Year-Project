@@ -47,7 +47,7 @@ function PatientProfileDocument({ profile, doctor, hospital }) {
   return (
     <main className="print-page print-page--patient-profile" dir="ltr">
       <header className="print-head">
-        <div className="print-brand"><span className="print-plus">+</span>{hospital?.name || "CityHospital"}</div>
+        <div className="print-brand"><span className="print-plus">+</span>{hospital?.name || "Careon"}</div>
         <div className="print-contact">
           <div>{hospital?.address || "[HOSPITAL ADDRESS]"}</div>
           <div>{hospital?.phone || "[PHONE]"} · {hospital?.email || "[EMAIL]"}</div>

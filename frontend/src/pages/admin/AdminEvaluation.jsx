@@ -4,6 +4,7 @@ import BenchmarkTab from "../../components/admin/evaluation/BenchmarkTab.jsx";
 import ResultsTab from "../../components/admin/evaluation/ResultsTab.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
 import Tabs from "../../components/common/Tabs.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import useEvaluation from "../../hooks/useEvaluation.js";
 
@@ -23,9 +24,10 @@ export default function AdminEvaluation() {
 
   return (
     <>
-      <PageHeader title={t("admin.nav.evaluation")} />
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      <PageHeader title={t("admin.nav.evaluation")} icon={NAV_ICONS.evaluation} />
+      <Tabs tabs={tabs} active={tab} onChange={setTab} variant="pill" />
 
+      <div key={tab} className="animate-fade-up">
       {tab === "results" ? (
         <ResultsTab runs={evaluation.runs} models={evaluation.models} loading={evaluation.loading} running={evaluation.running} startRun={evaluation.startRun} resumeRun={evaluation.resumeRun} cancelRun={evaluation.cancelRun} deleteRun={evaluation.deleteRun} />
       ) : (
@@ -39,6 +41,7 @@ export default function AdminEvaluation() {
           summarizer={{ patients: evaluation.patients, patientIds: evaluation.patientIds, setPatientIds: evaluation.setPatientIds, patientLimit: evaluation.patientLimit, setPatientLimit: evaluation.setPatientLimit }}
         />
       )}
+      </div>
     </>
   );
 }

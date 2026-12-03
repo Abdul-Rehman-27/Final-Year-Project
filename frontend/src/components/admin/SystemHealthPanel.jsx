@@ -51,10 +51,14 @@ const ComponentCard = memo(function ComponentCard({ component, t }) {
   const rows = facts(component, t);
   const why = reason(component, t);
   return (
-    <Card className="p-5">
+    <Card interactive className="p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
-          <span className={`h-3 w-3 shrink-0 rounded-full ${DOT[component.status] || DOT.unknown}`} />
+          <span className="relative flex h-3 w-3 shrink-0">
+            {component.status === "up" && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />}
+            {component.status === "down" && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-60" />}
+            <span className={`relative inline-flex h-3 w-3 rounded-full ${DOT[component.status] || DOT.unknown}`} />
+          </span>
           <h3 className="font-black">{component.name}</h3>
         </div>
         <Badge tone={TONE[component.status] || "neutral"}>{k(`status.${component.status}`)}</Badge>
@@ -72,7 +76,7 @@ const ComponentCard = memo(function ComponentCard({ component, t }) {
         </dl>
       )}
       <div className="mt-4 flex gap-0.5" dir="ltr" aria-label={k("recentChecks")} title={k("recentChecks")}>
-        {(component.recent || []).map((status, index) => <span key={index} className={`h-4 w-1.5 rounded-sm ${DOT[status] || DOT.unknown}`} />)}
+        {(component.recent || []).map((status, index) => <span key={index} title={k(`status.${status}`)} className={`h-4 w-1.5 origin-bottom rounded-sm transition-transform duration-150 hover:scale-y-150 ${DOT[status] || DOT.unknown}`} />)}
         {!component.recent?.length && <span className="text-xs text-ink-muted">{k("noHistory")}</span>}
       </div>
       {component.last_incident_at && <p className="mt-2 text-xs text-ink-muted">{k("lastIncident")}: <bdi dir="ltr">{new Date(component.last_incident_at).toLocaleString()}</bdi></p>}
@@ -118,7 +122,7 @@ export default function SystemHealthPanel() {
       </div>
 
       {overall && (
-        <div className={`mb-4 flex flex-wrap items-center gap-3 rounded-2xl border p-4 ${OVERALL_BG[overall]}`} role="status">
+        <div className={`mb-4 flex animate-fade-up flex-wrap items-center gap-3 rounded-2xl border p-4 ${OVERALL_BG[overall]}`} role="status">
           <span className={`h-3 w-3 rounded-full ${overall === "operational" ? "bg-emerald-500" : overall === "degraded" ? "bg-amber-500" : "bg-red-500"}`} />
           <b>{k(unreachable ? "apiUnreachable" : `overall.${overall}`)}</b>
           {data && !unreachable && <span className="text-sm text-ink-muted">{k("checkedAt")} <bdi dir="ltr">{new Date(data.checked_at).toLocaleTimeString()}</bdi></span>}
@@ -127,9 +131,9 @@ export default function SystemHealthPanel() {
       )}
 
       {!data ? (
-        unreachable ? null : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <Card key={i} className="h-40 animate-pulse bg-surface" />)}</div>
+        unreachable ? null : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <div key={i} className="skeleton h-40 rounded-2xl" />)}</div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {data.components.map((component) => <ComponentCard key={component.id} component={component} t={t} />)}
         </div>
       )}

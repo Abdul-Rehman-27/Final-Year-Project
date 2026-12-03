@@ -7,6 +7,7 @@ import Button from "../../components/common/Button.jsx";
 import Card from "../../components/common/Card.jsx";
 import Input from "../../components/common/Input.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import PrescriptionDetail from "../../components/doctor/PrescriptionDetail.jsx";
 import DoctorWritePrescription from "./DoctorWritePrescription.jsx";
 import DoctorEditPrescription from "./DoctorEditPrescription.jsx";
@@ -194,7 +195,7 @@ export default function DoctorPrescriptions() {
 
   return (
     <>
-      <PageHeader showLanguage title={t("doctor.prescriptions.title")} subtitle={t("doctor.prescriptions.subtitle")} />
+      <PageHeader icon={NAV_ICONS.prescriptions} title={t("doctor.prescriptions.title")} subtitle={t("doctor.prescriptions.subtitle")} />
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <Button fullWidth={false} onClick={() => { setSavedNote(null); addOpen ? closeAdd() : setAddOpen(true); }}>+ {t("doctor.prescriptions.add")}</Button>

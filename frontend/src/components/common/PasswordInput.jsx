@@ -33,7 +33,7 @@ const PasswordInput = forwardRef(function PasswordInput({ id, label, error, opti
           type="button"
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? t("auth.hidePassword") : t("auth.showPassword")}
-          className="absolute inset-y-0 end-0 flex w-12 items-center justify-center text-ink-muted hover:text-brand-700"
+          className="absolute inset-y-0 end-0 flex w-12 items-center justify-center text-ink-muted transition-colors hover:text-brand-700 active:scale-90"
         >
           <Eye off={visible} />
         </button>

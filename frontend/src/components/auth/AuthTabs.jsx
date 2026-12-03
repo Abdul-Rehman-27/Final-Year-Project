@@ -18,10 +18,16 @@ export default function AuthTabs({ mode, onChange, showRegister }) {
             role="tab"
             aria-selected={active}
             onClick={() => onChange(id)}
-            className={`-mb-px border-b-2 pb-3 text-lg font-bold transition-colors
-              ${active ? "border-brand-700 text-brand-700" : "border-transparent text-ink-muted hover:text-brand-700"}`}
+            className={`group relative pb-3 text-lg font-bold transition-colors focus:outline-none focus-visible:text-brand-700
+              ${active ? "text-brand-700" : "text-ink-muted hover:text-brand-700"}`}
           >
             {t(`auth.tabs.${id}`)}
+            <span
+              aria-hidden="true"
+              className={`absolute inset-x-0 -bottom-px h-[3px] rounded-full bg-brand-gradient transition-transform duration-300 ${
+                active ? "scale-x-100" : "scale-x-0 group-hover:scale-x-50"
+              }`}
+            />
           </button>
         );
       })}

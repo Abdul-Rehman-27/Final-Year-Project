@@ -3,6 +3,7 @@ import Alert from "../../components/common/Alert.jsx";
 import Button from "../../components/common/Button.jsx";
 import Card from "../../components/common/Card.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { errorText, LoadState } from "../../components/doctor/DoctorCommon.jsx";
 import useDoctorSchedule from "../../hooks/useDoctorSchedule.js";
@@ -81,7 +82,7 @@ export default function DoctorAvailability() {
 
   return (
     <LoadState loading={schedule.loading} error={schedule.error} onRetry={schedule.reload}>
-      <PageHeader showLanguage title={t("doctor.availability.title")} subtitle={t("doctor.availability.subtitle")} />
+      <PageHeader icon={NAV_ICONS.clock} title={t("doctor.availability.title")} subtitle={t("doctor.availability.subtitle")} />
       {notice && (
         <div className="mb-4">
           <Alert type={notice.type}>{notice.text}</Alert>

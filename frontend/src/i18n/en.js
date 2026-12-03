@@ -1,16 +1,23 @@
 export default {
-  brand: "CityHospital",
-  brandFooter: "CityHospital Management System",
-  common: { loading: "Please wait..." },
+  brand: "Careon",
+  brandTagline: "Intelligent healthcare assistance",
+  brandFooter: "Careon · Intelligent healthcare assistance",
+  common: { loading: "Please wait...", status: "Status", search: "Search", noMatches: "Nothing matches your search." },
   auth: {
     iAm: "I am a",
-    roles: { patient: "Patient", doctor: "Doctor", admin: "Admin" },
+    roles: { patient: "Patient", doctor: "Doctor", receptionist: "Receptionist", admin: "Admin" },
     tabs: { login: "Log in", register: "Register" },
     welcome: {
       title: "Welcome back.",
       subtitle: "Sign in to manage your appointments and health records.",
       registerTitle: "Care that speaks your language.",
-      registerSubtitle: "Create a patient account to book doctors and chat with our AI assistant in English or Urdu.",
+      registerSubtitle: "Create a patient account to book doctors and chat with our AI assistant in English, Roman Urdu or Urdu.",
+    },
+    features: {
+      assistant: { title: "AI medical assistant", text: "Describe symptoms in English, Roman Urdu or Urdu" },
+      booking: { title: "Book in seconds", text: "Pick a doctor and a free slot, get a QR token" },
+      records: { title: "Your records in one place", text: "Prescriptions and lab reports, ready to print" },
+      queue: { title: "Live queue", text: "Check in with a QR scan and follow your turn" },
     },
     fields: {
       fullName: "Full name",
@@ -45,7 +52,7 @@ export default {
     submitLogin: "Log in",
     submitRegister: "Create account",
     submitting: "Please wait...",
-    staffNote: "Doctor and admin accounts are created by the hospital administrator.",
+    staffNote: "Doctor, receptionist and admin accounts are created by the hospital administrator.",
     terms: "I agree to the Terms of Service and Privacy Policy",
     showPassword: "Show password",
     hidePassword: "Hide password",
@@ -103,6 +110,15 @@ export default {
   },
   admin: {
     administrator: "Administrator",
+    portalLabel: "Admin portal",
+    home: {
+      greeting: { morning: "Good morning", afternoon: "Good afternoon", evening: "Good evening" },
+      intro: "Here is what is happening across the hospital today.",
+      quickTitle: "Quick actions",
+      quickHint: "Jump straight to the tools you use most.",
+      viewAll: "View all",
+      open: "Open",
+    },
     hospital: { subtitle: "These details appear to patients and doctors across the portals.", general: "General", name: "Hospital name", address: "Address", phone: "Phone", email: "Email", emergency: "Emergency number", hours: "Opening hours", open24: "Open 24 hours", opensAt: "Opens at", closesAt: "Closes at", labHours: "Lab hours (optional)", labHint: "Leave empty to use the hospital opening hours for lab bookings.", clearLab: "Use hospital hours for lab", save: "Save changes", saved: "Hospital profile saved.", errors: { name: "Enter a name of 2 to 100 characters.", phone: "Use digits, spaces and + ( ) - only.", email: "Enter a valid email address.", hoursRequired: "Enter both opening and closing time.", hoursOrder: "Opening time must be before closing time.", labBoth: "Enter both lab opening and closing time, or leave both empty.", invalid: "Some details are not valid. Please check the fields." } },
     nav: {
       overview: "Overview",
@@ -116,6 +132,7 @@ export default {
       auditLogs: "Audit logs",
     },
     stats: { doctors: "Doctors", patients: "Patients", staff: "Staff", today: "New patients today" },
+    hospitalPreview: "Live preview",
     overviewLoadError: "Could not load live admin overview statistics.",
     loadError: "Could not load admin data. Check the connection and refresh the page.",
     staffAccounts: "Staff accounts",
@@ -564,6 +581,9 @@ export default {
       past: "Past",
       noSlots: "No free times on this date.",
       cancelConfirm: "Cancel your appointment with {doctor}?",
+      cancelTitle: "Cancel appointment",
+      keep: "Keep appointment",
+      cancelYes: "Yes, cancel it",
       token: "Token",
       preview: "Preview",
       edit: "Edit",
@@ -608,7 +628,7 @@ export default {
     print: {
       common: { pageCount: "Page 1 of 1" },
       token: {
-        documentTitle: "Appointment token {token} · CityHospital",
+        documentTitle: "Appointment token {token} · Careon",
         printSave: "Print / Save as PDF",
         tokenNumber: "Token number",
         confirmed: "Confirmed",
@@ -619,7 +639,7 @@ export default {
         pageCount: "Page 1 of 1",
       },
       prescription: {
-        documentTitle: "Prescription {id} · CityHospital",
+        documentTitle: "Prescription {id} · Careon",
         title: "Prescription",
         details: { rxNumber: "Rx number", dateIssued: "Date issued", duration: "Duration", patient: "Patient", ageSex: "Age / sex", doctor: "Doctor" },
         medicines: "Medicines",
@@ -631,7 +651,7 @@ export default {
         pageCount: "Page 1 of 1",
       },
       radiology: {
-        documentTitle: "Radiology report {reportNo} · CityHospital",
+        documentTitle: "Radiology report {reportNo} · Careon",
         title: "Radiology report with images",
         details: { patient: "Patient", ageSex: "Age / sex", reportNo: "Report no.", study: "Study", performed: "Performed", referredBy: "Referred by" },
         images: "Images", technique: "Technique", findings: "Findings", impression: "Impression",
@@ -642,7 +662,7 @@ export default {
         footer: "Computer-generated report · Valid with radiologist's signature · Images not for diagnostic use outside the hospital",
       },
       lab: {
-        documentTitle: "Lab report {reportNo} · CityHospital",
+        documentTitle: "Lab report {reportNo} · Careon",
         title: "Laboratory report",
         details: { patient: "Patient", ageSex: "Age / sex", reportNo: "Report no.", test: "Test", collected: "Collected", referredBy: "Referred by" },
         results: "Results", comments: "Comments",

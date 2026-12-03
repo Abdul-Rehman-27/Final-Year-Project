@@ -3,6 +3,9 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     @apply bg-white font-sans text-ink antialiased;
   }
@@ -10,7 +13,82 @@
   html[lang="ur"] body {
     @apply font-urdu leading-loose;
   }
-  input::placeholder {
+  input::placeholder,
+  textarea::placeholder {
     @apply text-ink-muted/60;
+  }
+  ::selection {
+    @apply bg-brand-200 text-brand-deep;
+  }
+
+  /* Slim teal scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #c3d3cf transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-field;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    @apply bg-brand-600/60;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  /* Every routed page slides in softly */
+  .page-enter {
+    @apply animate-fade-up;
+  }
+
+  /* Children appear one after another (cards, stat rows, lists) */
+  .stagger > * {
+    @apply animate-fade-up;
+  }
+  .stagger > *:nth-child(2) { animation-delay: 60ms; }
+  .stagger > *:nth-child(3) { animation-delay: 120ms; }
+  .stagger > *:nth-child(4) { animation-delay: 180ms; }
+  .stagger > *:nth-child(5) { animation-delay: 240ms; }
+  .stagger > *:nth-child(6) { animation-delay: 300ms; }
+  .stagger > *:nth-child(n + 7) { animation-delay: 360ms; }
+
+  /* Loading placeholder with a moving shine */
+  .skeleton {
+    @apply relative overflow-hidden rounded-lg bg-divider;
+  }
+  .skeleton::after {
+    content: "";
+    @apply absolute inset-0 -translate-x-full animate-shimmer bg-gradient-to-r from-transparent via-white/70 to-transparent;
+  }
+
+  /* Faint dot grid used on the brand panels */
+  .dot-grid {
+    background-image: radial-gradient(rgba(255, 255, 255, 0.18) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+
+  /* Mobile drawer slides in from the reading-start side */
+  .drawer-enter {
+    @apply animate-drawer-ltr;
+  }
+  [dir="rtl"] .drawer-enter {
+    @apply animate-drawer-rtl;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

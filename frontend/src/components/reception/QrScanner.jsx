@@ -66,17 +66,17 @@ export default function QrScanner({ onCode, paused = false }) {
 
   return (
     <div>
-      <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-[#26403c]" role="img" aria-label={t("reception.scan.cameraPreview")}>
+      <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-[radial-gradient(circle_at_50%_40%,#3d6b64_0%,#1f3633_60%,#142624_100%)] shadow-inner ring-1 ring-black/5" role="img" aria-label={t("reception.scan.cameraPreview")}>
         <video ref={video} muted playsInline className={`absolute inset-0 h-full w-full object-cover ${status === "live" ? "" : "hidden"}`} />
         <canvas ref={canvas} className="hidden" />
-        {[["start-6 top-6", "border-s-2 border-t-2"], ["end-6 top-6", "border-e-2 border-t-2"], ["start-6 bottom-6", "border-s-2 border-b-2"], ["end-6 bottom-6", "border-e-2 border-b-2"]].map(([pos, b]) => <span key={pos} aria-hidden="true" className={`absolute h-9 w-9 border-white ${pos} ${b}`} />)}
-        {status === "live" && !paused && <span aria-hidden="true" className="absolute inset-x-[22%] top-1/2 h-0.5 animate-pulse bg-teal-300" />}
+        {[["start-6 top-6", "rounded-ss-lg border-s-[3px] border-t-[3px]"], ["end-6 top-6", "rounded-se-lg border-e-[3px] border-t-[3px]"], ["start-6 bottom-6", "rounded-es-lg border-s-[3px] border-b-[3px]"], ["end-6 bottom-6", "rounded-ee-lg border-e-[3px] border-b-[3px]"]].map(([pos, b]) => <span key={pos} aria-hidden="true" className={`absolute h-10 w-10 border-teal-200/90 drop-shadow-[0_0_6px_rgba(94,234,212,.6)] ${pos} ${b}`} />)}
+        {!paused && <span aria-hidden="true" className="absolute inset-x-[18%] h-0.5 animate-scanline rounded-full bg-teal-300 shadow-[0_0_12px_3px_rgba(94,234,212,.55)]" />}
         {status !== "live" && <p className="absolute inset-0 flex items-center justify-center px-10 text-center text-sm font-semibold text-white/90">{message}</p>}
       </div>
       <div className="mt-4 flex flex-wrap items-end gap-4">
         <label className="block">
           <span className="text-[11px] font-bold uppercase tracking-[.08em] text-ink-muted">{t("reception.scan.camera")}</span>
-          <select value={deviceId || devices[0]?.deviceId || ""} onChange={(e) => setDeviceId(e.target.value)} disabled={devices.length < 1} className="mt-1 block min-w-[200px] rounded-xl border border-field bg-white px-3 py-2.5 text-sm font-semibold">
+          <select value={deviceId || devices[0]?.deviceId || ""} onChange={(e) => setDeviceId(e.target.value)} disabled={devices.length < 1} className="mt-1 block min-w-[200px] rounded-xl border border-field bg-white px-3 py-2.5 text-sm font-semibold shadow-sm outline-none transition-all hover:border-brand-600/40 focus:border-brand-700 focus:shadow-[0_0_0_4px_rgba(15,118,110,0.12)]">
             {devices.length === 0 && <option value="">—</option>}
             {devices.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || fill(t("reception.scan.defaultCamera"), { n: i + 1 })}</option>)}
           </select>

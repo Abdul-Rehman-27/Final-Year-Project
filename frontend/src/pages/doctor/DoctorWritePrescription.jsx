@@ -6,6 +6,7 @@ import Button from "../../components/common/Button.jsx";
 import Card from "../../components/common/Card.jsx";
 import InfoGrid from "../../components/common/InfoGrid.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import MedicineRowsEditor from "../../components/doctor/MedicineRowsEditor.jsx";
 import { LoadState, SectionLabel, errorText, useRequest } from "../../components/doctor/DoctorCommon.jsx";
 import { useDoctorContext } from "../../context/DoctorContext.jsx";
@@ -174,7 +175,7 @@ export default function DoctorWritePrescription({ appointmentId: appointmentIdPr
 
   return (
     <>
-      {embedded ? <p className="mb-4 text-ink-muted">{subtitle}</p> : <PageHeader showLanguage title={t("doctor.rx.title")} subtitle={subtitle} />}
+      {embedded ? <p className="mb-4 text-ink-muted">{subtitle}</p> : <PageHeader icon={NAV_ICONS.prescriptions} title={t("doctor.rx.title")} subtitle={subtitle} />}
       {(serverError || formError) && (
         <div className="mb-4">
           <Alert>{serverError ? errorText(t, serverError) : t(formError)}</Alert>

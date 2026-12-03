@@ -8,6 +8,7 @@ import Button from "../../components/common/Button.jsx";
 import Card from "../../components/common/Card.jsx";
 import Modal from "../../components/common/Modal.jsx";
 import PageHeader from "../../components/common/PageHeader.jsx";
+import { NAV_ICONS } from "../../components/layout/navIcons.jsx";
 import AllergyEditor from "../../components/doctor/AllergyEditor.jsx";
 import FollowupPanel from "../../components/doctor/FollowupPanel.jsx";
 import PrescriptionDetail from "../../components/doctor/PrescriptionDetail.jsx";
@@ -108,7 +109,7 @@ export default function DoctorPatientProfile() {
     <Link to="/doctor/patients" className="mb-2 inline-block font-bold text-brand-700">
       <span dir="ltr" aria-hidden="true">← </span>{t("doctor.profile.backPatients")}
     </Link>
-    <PageHeader showLanguage title={t("doctor.profile.title")} subtitle={t("doctor.profile.subtitle")} />
+    <PageHeader icon={NAV_ICONS.patients} title={t("doctor.profile.title")} subtitle={t("doctor.profile.subtitle")} />
 
     {error?.code === "NOT_FOUND" ? (
       <div className="space-y-3"><Alert>{t("doctor.notFound")}</Alert><Link to="/doctor/patients" className="inline-block font-bold text-brand-700"><span dir="ltr" aria-hidden="true">← </span>{t("doctor.profile.backPatients")}</Link></div>

@@ -17,7 +17,7 @@ def setup(world, **kw):
 
 
 def qr(a):
-    return f"cityhospital:appointment:{a.booking_no}:token:{a.token_no}"
+    return f"careon:appointment:{a.booking_no}:token:{a.token_no}"
 
 
 def scan(world, rec, code, method="qr"):
@@ -46,11 +46,12 @@ def test_receptionist_cannot_use_doctor_or_patient_apis(world):
 
 # ---------- code parsing ----------
 def test_parse_code():
-    assert parse_code("cityhospital:appointment:APT-0007:token:A-07") == {"booking_no": "APT-0007", "token": "A-07"}
+    assert parse_code("careon:appointment:APT-0007:token:A-07") == {"booking_no": "APT-0007", "token": "A-07"}
+    assert parse_code("cityhospital:appointment:APT-0007:token:A-07") == {"booking_no": "APT-0007", "token": "A-07"}   # slips printed before the rename
     assert parse_code(" apt-2040 ") == {"booking_no": "APT-2040", "token": None}
     assert parse_code("apt7") == {"booking_no": "APT-0007", "token": None}
     assert parse_code("a-7") == {"booking_no": None, "token": "A-07"}
-    for bad in ("", "hello", "cityhospital:prescription:RX-1", "cityhospital:report:LR-9", "A-", "12345"):
+    for bad in ("", "hello", "cityhospital:prescription:RX-1", "cityhospital:report:LR-9", "careon:prescription:RX-1", "careon:report:LR-9", "A-", "12345"):
         assert parse_code(bad) is None
 
 

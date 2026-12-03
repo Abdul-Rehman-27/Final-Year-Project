@@ -34,8 +34,8 @@ export default function ActionNeeded({ onChanged }) {
   };
   const errorText = error ? (t(error) === error ? t("patient.errors.GENERIC") : t(error)) : "";
 
-  return <PortalCard className="mb-[18px]">
-    <h2 className="text-[18px] font-bold">{t("patient.actions.title")}</h2>
+  return <PortalCard className="mb-[18px] animate-fade-up border-amber-200 border-s-4 border-s-amber-500">
+    <h2 className="flex items-center gap-2.5 text-[18px] font-bold"><span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-70" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-500" /></span>{t("patient.actions.title")}</h2>
     {errorText && <p role="alert" className="mt-2 text-sm text-red-700">{errorText}</p>}
     {proposals.map((p) => <div key={`p${p.id}`} className="mt-3 rounded-[14px] bg-surface p-4">
       <MicroLabel>{t("patient.actions.proposalLabel")}</MicroLabel>

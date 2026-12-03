@@ -30,7 +30,20 @@ Secrets go in `backend/.env` (never commit it): `SECRET_KEY`, `GROQ_API_KEY`, `S
 Assistant agent settings (all optional, in the root `.env`): `AGENT_ENABLED` (default `true` since phase 6b; `false` = triage-only mode: one model call, no tools, so no doctors, hospital facts, records or booking), `AGENT_MAX_STEPS` (default 4, allowed 1-8), `AGENT_PROPOSAL_TTL_SECONDS` (default 600; used from the booking phase).
 You do **not** need to set database addresses there. `docker-compose.yml` sets them for the containers.
 
-The Ollama fallback model is optional. It must run on the host computer (`ollama serve`, listening on all interfaces: `OLLAMA_HOST=0.0.0.0`).
+The Ollama fallback model is optional and runs on the host computer, not in Docker. The assistant uses it only when every Groq model has failed.
+
+1. Check the model name: `ollama list` (for example `gemma3:4b`). Put exactly that name in the root `.env` as `OLLAMA_MODEL`, and set `OLLAMA_FALLBACK_ENABLED=true`.
+2. Make Ollama reachable from Docker. On Linux the Ollama service listens only on 127.0.0.1 by default, so the container cannot reach it:
+   ```bash
+   sudo systemctl edit ollama      # add the two lines below, save, then: sudo systemctl restart ollama
+   [Service]
+   Environment="OLLAMA_HOST=0.0.0.0"
+   ```
+   (Without systemd: `OLLAMA_HOST=0.0.0.0 ollama serve`.) Ollama has no login, so keep the firewall on and do not expose port 11434 to other networks.
+3. Check from the container: `docker compose exec api python -c "import urllib.request as u; print(u.urlopen('http://host.docker.internal:11434/api/tags', timeout=5).read()[:200])"`
+4. Test the fallback: put a wrong `GROQ_API_KEY` in `backend/.env`, restart (`docker compose up -d`), send a chat message. The reply shows `fallback_used: true` and `docker compose logs api` shows `groq_failed`. Restore the real key afterwards.
+
+Optional: `OLLAMA_NUM_CTX` (default 8192), `OLLAMA_KEEP_ALIVE` (default 30m), `OLLAMA_CONNECT_TIMEOUT_SECONDS` (default 3), `CHAT_FALLBACK_TIMEOUT_SECONDS` (default 60). The per-message meaning check (`model_understanding`) never uses the local model, to avoid adding minutes of waiting; the chat answer, summaries and the other model calls can.
 
 ## Useful commands
 

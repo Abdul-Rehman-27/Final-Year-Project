@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import Button from "../common/Button.jsx";
+import SearchInput from "../common/SearchInput.jsx";
 import Toggle from "../common/Toggle.jsx";
 
 const sameSet = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
@@ -54,14 +55,7 @@ export default function RolePermissionEditor({ role, permissions, onSave }) {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t("admin.rolesPage.search")}
-          aria-label={t("admin.rolesPage.search")}
-          className="min-w-0 flex-1 rounded-xl border border-line bg-white px-4 py-2.5 outline-none focus:border-brand-700 focus:ring-2 focus:ring-brand-700/20"
-        />
+        <SearchInput value={query} onChange={setQuery} placeholder={t("admin.rolesPage.search")} className="min-w-0 flex-1" />
         <Button variant="secondary" size="sm" fullWidth={false} onClick={() => setAll(true)}>
           {t("admin.rolesPage.enableAll")}
         </Button>
@@ -70,30 +64,33 @@ export default function RolePermissionEditor({ role, permissions, onSave }) {
         </Button>
       </div>
 
-      <p className="mb-3 text-sm font-bold text-brand-700">
-        <span dir="ltr" className="inline-block">
-          {enabledCount} / {permissions.length}
-        </span>{" "}
-        {t("admin.rolesPage.enabled")}
-      </p>
+      <div className="mb-4 flex items-center gap-3">
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-divider">
+          <div className="h-full rounded-full bg-brand-gradient transition-all duration-500 ease-out" style={{ width: `${permissions.length ? (enabledCount / permissions.length) * 100 : 0}%` }} />
+        </div>
+        <p className="shrink-0 text-sm font-bold text-brand-700">
+          <span className="tabular-nums">{enabledCount} / {permissions.length}</span> {t("admin.rolesPage.enabled")}
+        </p>
+      </div>
 
       {visible.length === 0 ? (
         <p className="rounded-xl bg-surface px-4 py-6 text-ink-muted">{t("admin.rolesPage.noMatch")}</p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="stagger space-y-2">
           {visible.map((p) => {
             const on = draft.includes(p.id);
             return (
               <li
                 key={p.id}
-                className={`flex items-center justify-between gap-4 rounded-xl border px-4 py-3 transition-colors ${
-                  on ? "border-brand-600/40 bg-brand-50" : "border-line bg-white"
+                onClick={(e) => { if (!e.target.closest("button")) toggle(p.id, !on); }}
+                className={`flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-s-4 px-4 py-3 transition-all duration-200 hover:shadow-soft ${
+                  on ? "border-brand-600/30 border-s-brand-600 bg-brand-50" : "border-line border-s-line bg-white hover:border-s-brand-200"
                 }`}
               >
                 <div className="min-w-0">
                   <p className="font-bold">
                     {p.name}{" "}
-                    <code dir="ltr" className="ms-1 inline-block rounded bg-white/80 px-1.5 py-0.5 text-xs font-normal text-ink-muted">
+                    <code className="ms-1 inline-block rounded bg-white/80 px-1.5 py-0.5 font-mono text-xs font-normal text-ink-muted">
                       {p.code}
                     </code>
                   </p>
@@ -107,8 +104,8 @@ export default function RolePermissionEditor({ role, permissions, onSave }) {
       )}
 
       <div
-        className={`mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 ${
-          dirty ? "bg-amber-50 text-amber-800" : "bg-surface text-ink-muted"
+        className={`sticky bottom-4 z-10 mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 transition-all duration-300 ${
+          dirty ? "animate-fade-up border border-amber-200 bg-amber-50/95 text-amber-800 shadow-lift backdrop-blur" : "bg-surface text-ink-muted"
         }`}
       >
         <span className="text-sm font-bold">{dirty ? t("admin.rolesPage.unsaved") : t("admin.rolesPage.permissionsHint")}</span>

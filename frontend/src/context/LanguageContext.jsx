@@ -1,35 +1,26 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { RTL_LANGS, translate } from "../i18n/index.js";
+import { createContext, useContext, useEffect, useMemo } from "react";
+import { translate } from "../i18n/index.js";
 
 const LanguageContext = createContext(null);
-const STORAGE_KEY = "ch_lang";
 
-function initialLang() {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    return saved === "ur" ? "ur" : "en";
-  } catch {
-    return "en";
-  }
-}
+// The portal screens are English only. (The medical assistant chatbot handles
+// English, Roman Urdu and Urdu on its own - it does not depend on this setting.)
+const LANG = "en";
+const noop = () => {};
+const t = (key) => translate(LANG, key);
 
 export function LanguageProvider({ children }) {
-  const [lang, setLang] = useState(initialLang);
-
-  // Keep <html lang/dir> in sync so Tailwind RTL + the Urdu font apply globally
   useEffect(() => {
-    document.documentElement.lang = lang;
-    document.documentElement.dir = RTL_LANGS.includes(lang) ? "rtl" : "ltr";
+    document.documentElement.lang = LANG;
+    document.documentElement.dir = "ltr";
     try {
-      localStorage.setItem(STORAGE_KEY, lang);
+      localStorage.removeItem("ch_lang"); // old saved choice from the EN/Urdu switch
     } catch {
       /* storage unavailable - ignore */
     }
-  }, [lang]);
+  }, []);
 
-  const t = useCallback((key) => translate(lang, key), [lang]);
-  const value = useMemo(() => ({ lang, setLang, t, isRtl: RTL_LANGS.includes(lang) }), [lang, t]);
-
+  const value = useMemo(() => ({ lang: LANG, setLang: noop, t, isRtl: false }), []);
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
 

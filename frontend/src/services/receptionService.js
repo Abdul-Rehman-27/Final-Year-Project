@@ -6,6 +6,8 @@ function wrap(err) {
 }
 const get = (url, params) => api.get(url, { params }).then((r) => r.data).catch(wrap);
 const post = (url, body, params) => api.post(url, body, { params }).then((r) => r.data).catch(wrap);
+const patch = (url, body) => api.patch(url, body).then((r) => r.data).catch(wrap);
+const clean = (params = {}) => Object.fromEntries(Object.entries(params).filter(([, v]) => v !== "" && v != null));
 
 /** Live API only (/api/v1/reception). Every method rejects with an Error that has `.code` (e.g. ALREADY_CHECKED_IN). */
 export const receptionService = {
@@ -23,6 +25,23 @@ export const receptionService = {
   pollPhone: (id, after = 0) => get(`/reception/phone-scanner/session/${id}`, { after }),
   launchPhone: (id) => post(`/reception/phone-scanner/session/${id}/launch`),
   closePhone: (id) => api.delete(`/reception/phone-scanner/session/${id}`).then((r) => r.data).catch(wrap),
+
+  // ---- phase R2: desk booking, lists, queue, slots ----
+  getDepartments: () => get("/reception/departments"),
+  getDoctors: (params) => get("/reception/doctors", clean(params)),
+  /** q = name, phone, e-mail or patient number (P-00012); at least 2 characters. */
+  searchPatients: (q) => get("/reception/patients", { q }),
+  /** { full_name, phone, gender?, date_of_birth?, email? } -> patient (409 PATIENT_EXISTS / EMAIL_TAKEN). */
+  createPatient: (body) => post("/reception/patients", clean(body)),
+  /** -> { slots: [{ time, slot_minutes, room_label, state: free|booked|past|closed }], earliest_free, room_label } */
+  getDoctorSlots: (doctorId, date) => get(`/reception/doctors/${doctorId}/slots`, clean({ date })),
+  getSlots: (params) => get("/reception/slots", clean(params)),
+  /** { patient_id, doctor_id, date, time, reason, check_in_now } -> appointment card. */
+  book: (body) => post("/reception/appointments", body),
+  getAppointments: (params) => get("/reception/appointments", clean(params)),
+  /** status "booked" | "checked_in" */
+  setStatus: (id, status) => patch(`/reception/appointments/${id}/status`, { status }),
+  getQueue: (params) => get("/reception/queue", clean(params)),
 };
 
 /** Public calls made by the phone page itself (no login; the pairing secret is the credential). */
